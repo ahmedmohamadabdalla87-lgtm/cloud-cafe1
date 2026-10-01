@@ -1,0 +1,45 @@
+import { Link } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import { MapPin, Phone } from "lucide-react";
+import { DEFAULT_SETTINGS, settingsQuery, telLink } from "@/lib/site";
+import { Logo } from "./Logo";
+import { NAV } from "./SiteHeader";
+
+export function SiteFooter() {
+  const { data } = useQuery(settingsQuery);
+  const s = data ?? DEFAULT_SETTINGS;
+  return (
+    <footer className="mt-24 bg-gradient-deep text-deep-foreground">
+      <div className="container-site grid gap-10 py-14 md:grid-cols-3">
+        <div className="space-y-4">
+          <Logo inverted />
+          <p className="max-w-xs text-sm text-deep-foreground/70">{s.hero_description}</p>
+        </div>
+        <nav className="grid grid-cols-2 gap-2 text-sm" aria-label="روابط">
+          {NAV.map((n) => (
+            <Link key={n.to} to={n.to} className="text-deep-foreground/75 hover:text-deep-foreground">
+              {n.label}
+            </Link>
+          ))}
+        </nav>
+        <address className="space-y-3 text-sm not-italic text-deep-foreground/80">
+          <p className="flex items-start gap-2">
+            <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-sky" />
+            <span>
+              <span dir="ltr" className="font-latin">{s.plus_code}</span> — {s.address}
+            </span>
+          </p>
+          <a href={telLink(s.phone)} className="flex items-center gap-2 hover:text-deep-foreground">
+            <Phone className="h-4 w-4 text-sky" />
+            <span dir="ltr">{s.phone}</span>
+          </a>
+        </address>
+      </div>
+      <div className="border-t border-deep-foreground/10 py-5 text-center text-xs text-deep-foreground/60">
+        © {new Date().getFullYear()} Cloud Café · كلاود كافيه — أم درمان
+        <span className="mx-2">·</span>
+        <Link to="/admin" className="hover:text-deep-foreground">الإدارة</Link>
+      </div>
+    </footer>
+  );
+}

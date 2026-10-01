@@ -1,0 +1,196 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+
+const phoneRe = /^[+\d][\d\s-]{6,19}$/;
+
+const createOrderSchema = z
+  .object({
+    customer_name: z.string().trim().min(2).max(80),
+    phone: z.string().trim().regex(phoneRe),
+    order_type: z.enum(["dine_in", "takeaway", "delivery"]),
+    address: z.string().trim().max(300).optional().default(""),
+    delivery_notes: z.string().trim().max(300).optional().default(""),
+    notes: z.string().trim().max(500).optional().default(""),
+    items: z
+      .array(z.object({ productId: z.string().uuid(), quantity: z.number().int().min(1).max(50) }))
+      .min(1)
+      .max(40),
+  })
+  .refine((d) => d.order_type !== "delivery" || d.address.length >= 5, {
+    message: "address required",
+    path: ["address"],
+  });
+
+export const createOrder = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => createOrderSchema.parse(d))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    // Basic rate limit: max 5 orders per phone in 10 minutes
+    const since = new Date(Date.now() - 10 * 60_000).toISOString();
+    const { count } = await supabaseAdmin
+      .from("orders")
+      .select("id", { count: "exact", head: true })
+      .eq("phone", data.phone)
+      .gte("created_at", since);
+    if ((count ?? 0) >= 5) return { ok: false as const, error: "عدد كبير من الطلبات، حاول لاحقاً" };
+
+    const ids = [...new Set(data.items.map((i) => i.productId))];
+    const { data: products, error: pErr } = await supabaseAdmin
+      .from("products")
+      .select("id,name,price,is_active,is_available")
+      .in("id", ids);
+    if (pErr) {
+      console.error(pErr);
+      return { ok: false as const, error: "تعذر إنشاء الطلب" };
+    }
+    const map = new Map(products.map((p) => [p.id, p]));
+    const lines: { product_id: string; product_name: string; unit_price: number; quantity: number }[] = [];
+    for (const it of data.items) {
+      const p = map.get(it.productId);
+      if (!p || !p.is_active || !p.is_available)
+        return { ok: false as const, error: "بعض المنتجات غير متاحة حالياً، يرجى تحديث السلة" };
+      lines.push({ product_id: p.id, product_name: p.name, unit_price: Number(p.price), quantity: it.quantity });
+    }
+    const total = lines.reduce((s, l) => s + l.unit_price * l.quantity, 0);
+
+    const { data: order, error } = await supabaseAdmin
+      .from("orders")
+      .insert({
+        customer_name: data.customer_name,
+        phone: data.phone,
+        order_type: data.order_type,
+        address: data.order_type === "delivery" ? data.address : null,
+        delivery_notes: data.order_type === "delivery" ? data.delivery_notes || null : null,
+        notes: data.notes || null,
+        total,
+      })
+      .select("id,order_number,total")
+      .single();
+    if (error || !order) {
+      console.error(error);
+      return { ok: false as const, error: "تعذر إنشاء الطلب" };
+    }
+    const { error: iErr } = await supabaseAdmin
+      .from("order_items")
+      .insert(lines.map((l) => ({ ...l, order_id: order.id })));
+    if (iErr) {
+      console.error(iErr);
+      await supabaseAdmin.from("orders").delete().eq("id", order.id);
+      return { ok: false as const, error: "تعذر إنشاء الطلب" };
+    }
+    return { ok: true as const, order_number: order.order_number, total: Number(order.total) };
+  });
+
+const trackSchema = z.object({
+  order_number: z.string().trim().toUpperCase().regex(/^CLD-\d{1,10}$/),
+  phone: z.string().trim().regex(phoneRe),
+});
+
+export const trackOrder = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => trackSchema.parse(d))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: order } = await supabaseAdmin
+      .from("orders")
+      .select(
+        "id,order_number,customer_name,phone,order_type,total,status,payment_status,rejection_reason,created_at",
+      )
+      .eq("order_number", data.order_number)
+      .maybeSingle();
+    const norm = (s: string) => s.replace(/[^\d]/g, "").slice(-9);
+    if (!order || norm(order.phone) !== norm(data.phone)) return { ok: false as const };
+    const { data: items } = await supabaseAdmin
+      .from("order_items")
+      .select("product_name,unit_price,quantity")
+      .eq("order_id", order.id);
+    const { id: _id, phone: _p, ...safe } = order;
+    return { ok: true as const, order: { ...safe, total: Number(safe.total) }, items: items ?? [] };
+  });
+
+const ALLOWED = ["image/jpeg", "image/png", "application/pdf"];
+const MAX = 5 * 1024 * 1024;
+
+export const submitReceipt = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => {
+    if (!(d instanceof FormData)) throw new Error("Invalid form");
+    const file = d.get("file");
+    if (!(file instanceof File)) throw new Error("الملف مطلوب");
+    const fields = z
+      .object({
+        order_number: z.string().trim().toUpperCase().regex(/^CLD-\d{1,10}$/),
+        payer_name: z.string().trim().min(2).max(80),
+        phone: z.string().trim().regex(phoneRe),
+        amount: z.coerce.number().positive().max(100_000_000),
+        bank_account_id: z.string().uuid(),
+      })
+      .parse(Object.fromEntries(["order_number", "payer_name", "phone", "amount", "bank_account_id"].map((k) => [k, d.get(k)])));
+    return { ...fields, file };
+  })
+  .handler(async ({ data }) => {
+    const { file } = data;
+    if (!ALLOWED.includes(file.type)) return { ok: false as const, error: "نوع الملف غير مسموح. المسموح: JPG, PNG, PDF" };
+    if (file.size > MAX) return { ok: false as const, error: "حجم الملف يتجاوز 5 ميجابايت" };
+    const buf = new Uint8Array(await file.arrayBuffer());
+    // Magic-byte check
+    const isJpg = buf[0] === 0xff && buf[1] === 0xd8;
+    const isPng = buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
+    const isPdf = buf[0] === 0x25 && buf[1] === 0x50 && buf[2] === 0x44 && buf[3] === 0x46;
+    if (!(isJpg || isPng || isPdf)) return { ok: false as const, error: "الملف تالف أو غير صالح" };
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: order } = await supabaseAdmin
+      .from("orders")
+      .select("id,phone,status")
+      .eq("order_number", data.order_number)
+      .maybeSingle();
+    const norm = (s: string) => s.replace(/[^\d]/g, "").slice(-9);
+    if (!order || norm(order.phone) !== norm(data.phone))
+      return { ok: false as const, error: "رقم الطلب غير صحيح" };
+    if (order.status === "cancelled" || order.status === "completed")
+      return { ok: false as const, error: "لا يمكن رفع إيصال لهذا الطلب" };
+
+    const { count } = await supabaseAdmin
+      .from("payment_receipts")
+      .select("id", { count: "exact", head: true })
+      .eq("order_id", order.id);
+    if ((count ?? 0) >= 5) return { ok: false as const, error: "تم تجاوز الحد المسموح من الإيصالات لهذا الطلب" };
+
+    const { data: bank } = await supabaseAdmin
+      .from("bank_accounts")
+      .select("id,bank_name,is_active")
+      .eq("id", data.bank_account_id)
+      .maybeSingle();
+    if (!bank || !bank.is_active) return { ok: false as const, error: "يرجى اختيار طريقة الدفع" };
+
+    const ext = isPdf ? "pdf" : isPng ? "png" : "jpg";
+    const path = `${order.id}/${crypto.randomUUID()}.${ext}`;
+    const mime = isPdf ? "application/pdf" : isPng ? "image/png" : "image/jpeg";
+    const { error: upErr } = await supabaseAdmin.storage
+      .from("receipts")
+      .upload(path, buf, { contentType: mime, upsert: false });
+    if (upErr) {
+      console.error(upErr);
+      return { ok: false as const, error: "تعذر رفع الملف، حاول مرة أخرى" };
+    }
+    const { error } = await supabaseAdmin.from("payment_receipts").insert({
+      order_id: order.id,
+      payer_name: data.payer_name,
+      phone: data.phone,
+      amount: data.amount,
+      bank_account_id: bank.id,
+      payment_method: bank.bank_name,
+      file_path: path,
+      file_type: mime,
+    });
+    if (error) {
+      console.error(error);
+      await supabaseAdmin.storage.from("receipts").remove([path]);
+      return { ok: false as const, error: "تعذر حفظ الإيصال" };
+    }
+    await supabaseAdmin
+      .from("orders")
+      .update({ status: "awaiting_verification", payment_status: "pending_review", rejection_reason: null })
+      .eq("id", order.id);
+    return { ok: true as const };
+  });
