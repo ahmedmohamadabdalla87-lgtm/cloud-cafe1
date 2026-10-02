@@ -41,7 +41,7 @@ export function AdminProducts() {
   const refresh = () => { qc.invalidateQueries({ queryKey: ["admin"] }); qc.invalidateQueries({ queryKey: ["products"] }); };
 
   async function toggle(p: Product, field: "is_active" | "is_popular" | "is_available", v: boolean) {
-    const { error } = await supabase.from("products").update({ [field]: v }).eq("id", p.id);
+    const { error } = await supabase.from("products").update({ [field]: v } as { is_active?: boolean }).eq("id", p.id);
     if (error) return toast.error("تعذر التحديث");
     refresh();
   }

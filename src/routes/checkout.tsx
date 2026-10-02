@@ -34,7 +34,7 @@ function Checkout() {
   const navigate = useNavigate();
   const [type, setType] = useState<OrderType>("dine_in");
   const [busy, setBusy] = useState(false);
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [errors, setErrors] = useState<{ name?: string; phone?: string; address?: string }>({});
 
   if (items.length === 0)
     return (
@@ -52,7 +52,7 @@ function Checkout() {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     const v = (k: string) => String(f.get(k) ?? "").trim();
-    const errs: Record<string, string> = {};
+    const errs: { name?: string; phone?: string; address?: string } = {};
     if (v("name").length < 2) errs.name = "يرجى إدخال الاسم الكامل";
     if (!/^[+\d][\d\s-]{6,19}$/.test(v("phone"))) errs.phone = "رقم الهاتف غير صحيح";
     if (type === "delivery" && v("address").length < 5) errs.address = "يرجى إدخال العنوان";
@@ -143,7 +143,7 @@ function Checkout() {
   );
 }
 
-export function Field({ label, error, children }: { label: string; error?: string; children: React.ReactNode }) {
+export function Field({ label, error, children }: { label: string; error?: string | undefined; children: React.ReactNode }) {
   return (
     <div className="space-y-2">
       <Label>{label}</Label>
