@@ -1,0 +1,206 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import type { Session } from "@supabase/supabase-js";
+import {
+  BarChart3, Image, Landmark, Loader2, LogOut, MessageSquareQuote, Receipt, Settings, ShoppingCart, Tags, UtensilsCrossed, Menu as MenuIcon, X,
+} from "lucide-react";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Logo } from "@/components/site/Logo";
+import { cn } from "@/lib/utils";
+import { AdminOverview } from "@/components/admin/Overview";
+import { AdminOrders } from "@/components/admin/Orders";
+import { AdminReceipts } from "@/components/admin/Receipts";
+import { AdminProducts, AdminCategories } from "@/components/admin/Menu";
+import { AdminBanks } from "@/components/admin/Banks";
+import { AdminGallery } from "@/components/admin/Gallery";
+import { AdminReviews } from "@/components/admin/Reviews";
+import { AdminSettings } from "@/components/admin/SettingsForm";
+
+export const Route = createFileRoute("/admin")({
+  ssr: false,
+  head: () => ({
+    meta: [
+      { title: "مركز الإدارة | Cloud Café" },
+      { name: "description", content: "لوحة إدارة كلاود كافيه." },
+      { property: "og:title", content: "مركز الإدارة | Cloud Café" },
+      { property: "og:description", content: "لوحة إدارة كلاود كافيه." },
+      { name: "robots", content: "noindex, nofollow" },
+    ],
+  }),
+  component: AdminPage,
+});
+
+const TABS = [
+  { id: "overview", label: "نظرة عامة", icon: BarChart3 },
+  { id: "orders", label: "الطلبات", icon: ShoppingCart },
+  { id: "receipts", label: "الإيصالات والمدفوعات", icon: Receipt },
+  { id: "products", label: "المنتجات", icon: UtensilsCrossed },
+  { id: "categories", label: "التصنيفات", icon: Tags },
+  { id: "banks", label: "الحسابات البنكية", icon: Landmark },
+  { id: "gallery", label: "معرض الصور", icon: Image },
+  { id: "reviews", label: "التقييمات", icon: MessageSquareQuote },
+  { id: "settings", label: "معلومات الكافيه والإعدادات", icon: Settings },
+] as const;
+type Tab = (typeof TABS)[number]["id"];
+
+function AdminPage() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [ready, setReady] = useState(false);
+  const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
+    supabase.auth.getSession().then(({ data }) => {
+      setSession(data.session);
+      setReady(true);
+    });
+    return () => sub.subscription.unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    if (!session) { setIsAdmin(null); return; }
+    setIsAdmin(null);
+    supabase.rpc("claim_first_admin").then(({ data, error }) => setIsAdmin(!error && !!data));
+  }, [session?.user.id]);
+
+  if (!ready || (session && isAdmin === null))
+    return <div className="grid min-h-screen place-items-center"><Loader2 className="h-8 w-8 animate-spin text-sky" /></div>;
+  if (!session) return <Login />;
+  if (!isAdmin)
+    return (
+      <div className="grid min-h-screen place-items-center bg-gradient-sky p-6 text-center">
+        <div className="max-w-sm rounded-3xl bg-card p-8 shadow-float">
+          <h1 className="text-2xl font-bold text-deep">غير مصرح</h1>
+          <p className="mt-2 text-sm text-muted-foreground">هذا الحساب لا يملك صلاحيات الإدارة.</p>
+          <Button className="mt-6" onClick={() => supabase.auth.signOut()}>تسجيل الخروج</Button>
+        </div>
+      </div>
+    );
+  return <Dashboard email={session.user.email ?? ""} />;
+}
+
+function Login() {
+  const [mode, setMode] = useState<"in" | "up">("in");
+  const [busy, setBusy] = useState(false);
+  const [adminExists, setAdminExists] = useState(true);
+  useEffect(() => {
+    supabase.rpc("admin_exists").then(({ data }) => setAdminExists(!!data));
+  }, []);
+
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const email = String(f.get("email")).trim();
+    const password = String(f.get("password"));
+    if (password.length < 8) return toast.error("كلمة المرور يجب أن تكون 8 أحرف على الأقل");
+    setBusy(true);
+    try {
+      if (mode === "in") {
+        const { error } = await supabase.auth.signInWithPassword({ email, password });
+        if (error) toast.error("بيانات الدخول غير صحيحة");
+      } else {
+        const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: `${window.location.origin}/admin` } });
+        if (error) toast.error(error.message);
+        else if (!data.session) toast.success("تم إنشاء الحساب. يرجى تأكيد البريد الإلكتروني ثم تسجيل الدخول.");
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="grid min-h-screen place-items-center bg-gradient-sky p-6">
+      <form onSubmit={submit} className="w-full max-w-sm space-y-5 rounded-3xl bg-card p-8 shadow-float">
+        <Link to="/"><Logo /></Link>
+        <div>
+          <h1 className="text-2xl font-bold text-deep">مركز الإدارة</h1>
+          <p className="mt-1 text-sm text-muted-foreground">{mode === "in" ? "سجّل الدخول للمتابعة" : "إنشاء حساب المدير الأول"}</p>
+        </div>
+        <div className="space-y-2"><Label>البريد الإلكتروني</Label><Input name="email" type="email" dir="ltr" required className="h-12" autoComplete="email" /></div>
+        <div className="space-y-2"><Label>كلمة المرور</Label><Input name="password" type="password" dir="ltr" required minLength={8} className="h-12" autoComplete={mode === "in" ? "current-password" : "new-password"} /></div>
+        <Button type="submit" size="lg" className="w-full" disabled={busy}>{busy && <Loader2 className="animate-spin" />}{mode === "in" ? "دخول" : "إنشاء الحساب"}</Button>
+        {!adminExists && (
+          <button type="button" className="w-full text-center text-sm text-deep underline" onClick={() => setMode(mode === "in" ? "up" : "in")}>
+            {mode === "in" ? "لا يوجد مدير بعد؟ أنشئ حساب المدير الأول" : "لديك حساب؟ سجّل الدخول"}
+          </button>
+        )}
+      </form>
+    </div>
+  );
+}
+
+function Dashboard({ email }: { email: string }) {
+  const [tab, setTab] = useState<Tab>("overview");
+  const [open, setOpen] = useState(false);
+  const qc = useQueryClient();
+
+  async function signOut() {
+    await qc.cancelQueries();
+    qc.clear();
+    await supabase.auth.signOut();
+  }
+
+  const nav = (
+    <nav className="space-y-1">
+      {TABS.map(({ id, label, icon: Icon }) => (
+        <button
+          key={id}
+          onClick={() => { setTab(id); setOpen(false); }}
+          className={cn(
+            "flex w-full items-center gap-3 rounded-xl px-4 py-3 text-right text-sm font-medium transition",
+            tab === id ? "bg-sidebar-primary text-sidebar-primary-foreground" : "text-sidebar-foreground/80 hover:bg-sidebar-accent",
+          )}
+        >
+          <Icon className="h-4 w-4 shrink-0" /> {label}
+        </button>
+      ))}
+    </nav>
+  );
+
+  return (
+    <div className="min-h-screen bg-muted/40 lg:grid lg:grid-cols-[270px_1fr]">
+      <aside className="hidden h-screen flex-col gap-6 bg-sidebar p-5 lg:sticky lg:top-0 lg:flex">
+        <Logo inverted />
+        <div className="flex-1 overflow-y-auto">{nav}</div>
+        <div className="space-y-2 border-t border-sidebar-border pt-4 text-xs text-sidebar-foreground/70">
+          <p className="truncate" dir="ltr">{email}</p>
+          <div className="flex gap-2">
+            <Link to="/" className="rounded-full bg-sidebar-accent px-3 py-2 text-sidebar-foreground">عرض الموقع</Link>
+            <button onClick={signOut} className="flex items-center gap-1 rounded-full bg-sidebar-accent px-3 py-2 text-sidebar-foreground"><LogOut className="h-3 w-3" /> خروج</button>
+          </div>
+        </div>
+      </aside>
+
+      <header className="sticky top-0 z-30 flex items-center justify-between bg-sidebar p-4 lg:hidden">
+        <Logo inverted />
+        <button onClick={() => setOpen(!open)} className="grid h-11 w-11 place-items-center rounded-full bg-sidebar-accent text-sidebar-foreground" aria-label="القائمة">
+          {open ? <X className="h-5 w-5" /> : <MenuIcon className="h-5 w-5" />}
+        </button>
+      </header>
+      {open && (
+        <div className="space-y-4 bg-sidebar p-4 lg:hidden">
+          {nav}
+          <button onClick={signOut} className="flex items-center gap-2 px-4 text-sm text-sidebar-foreground"><LogOut className="h-4 w-4" /> تسجيل الخروج</button>
+        </div>
+      )}
+
+      <main className="min-w-0 p-4 md:p-8">
+        <h1 className="mb-6 text-2xl font-bold text-deep md:text-3xl">{TABS.find((t) => t.id === tab)?.label}</h1>
+        {tab === "overview" && <AdminOverview onGo={(t) => setTab(t as Tab)} />}
+        {tab === "orders" && <AdminOrders />}
+        {tab === "receipts" && <AdminReceipts />}
+        {tab === "products" && <AdminProducts />}
+        {tab === "categories" && <AdminCategories />}
+        {tab === "banks" && <AdminBanks />}
+        {tab === "gallery" && <AdminGallery />}
+        {tab === "reviews" && <AdminReviews />}
+        {tab === "settings" && <AdminSettings />}
+      </main>
+    </div>
+  );
+}

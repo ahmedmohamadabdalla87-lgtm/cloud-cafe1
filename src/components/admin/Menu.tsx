@@ -1,0 +1,200 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { Loader2, Pencil, Plus, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Switch } from "@/components/ui/switch";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { ImagePlaceholder } from "@/components/site/ui";
+import { formatPrice, type Category, type Product } from "@/lib/site";
+import { AdminCard, F, uploadMedia } from "./shared";
+import { ConfirmDelete } from "./ConfirmDelete";
+
+function useAdminCategories() {
+  return useQuery({
+    queryKey: ["admin", "categories"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("categories").select("*").order("sort_order");
+      if (error) throw error;
+      return data;
+    },
+  });
+}
+
+export function AdminProducts() {
+  const qc = useQueryClient();
+  const cats = useAdminCategories();
+  const { data = [], isLoading } = useQuery({
+    queryKey: ["admin", "products"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("products").select("*").order("sort_order").order("created_at");
+      if (error) throw error;
+      return data;
+    },
+  });
+  const [editing, setEditing] = useState<Partial<Product> | null>(null);
+
+  const refresh = () => { qc.invalidateQueries({ queryKey: ["admin"] }); qc.invalidateQueries({ queryKey: ["products"] }); };
+
+  async function toggle(p: Product, field: "is_active" | "is_popular" | "is_available", v: boolean) {
+    const { error } = await supabase.from("products").update({ [field]: v }).eq("id", p.id);
+    if (error) return toast.error("تعذر التحديث");
+    refresh();
+  }
+  async function del(id: string) {
+    const { error } = await supabase.from("products").delete().eq("id", id);
+    if (error) return toast.error("تعذر الحذف");
+    toast.success("تم حذف المنتج");
+    refresh();
+  }
+
+  return (
+    <AdminCard title={`المنتجات (${data.length})`} action={<Button onClick={() => setEditing({ is_active: true, is_available: true, is_popular: false })}><Plus /> إضافة منتج</Button>}>
+      {isLoading ? <Loader2 className="mx-auto animate-spin text-sky" /> : data.length === 0 ? (
+        <p className="py-10 text-center text-muted-foreground">لم تتم إضافة منتجات بعد. أضف أول منتج بالاسم والسعر الحقيقيين.</p>
+      ) : (
+        <div className="grid gap-3">
+          {data.map((p) => (
+            <div key={p.id} className="grid gap-3 rounded-2xl border border-border p-3 md:grid-cols-[64px_1fr_auto] md:items-center">
+              {p.image_url ? <img src={p.image_url} alt="" className="h-16 w-16 rounded-xl object-cover" /> : <ImagePlaceholder label="" className="h-16 w-16" />}
+              <div className="min-w-0">
+                <p className="font-semibold text-deep">{p.name} <span className="text-sm font-normal text-coffee">· {formatPrice(p.price)}</span></p>
+                <p className="text-xs text-muted-foreground">{cats.data?.find((c) => c.id === p.category_id)?.name ?? "بدون تصنيف"}</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-4 text-xs">
+                <label className="flex items-center gap-1.5"><Switch checked={p.is_active} onCheckedChange={(v) => toggle(p, "is_active", v)} /> ظاهر</label>
+                <label className="flex items-center gap-1.5"><Switch checked={p.is_available} onCheckedChange={(v) => toggle(p, "is_available", v)} /> متوفر</label>
+                <label className="flex items-center gap-1.5"><Switch checked={p.is_popular} onCheckedChange={(v) => toggle(p, "is_popular", v)} /> مميز</label>
+                <Button size="icon" variant="ghost" onClick={() => setEditing(p)} aria-label="تعديل"><Pencil /></Button>
+                <ConfirmDelete onConfirm={() => del(p.id)} />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {editing && <ProductDialog initial={editing} categories={cats.data ?? []} onClose={() => setEditing(null)} onSaved={refresh} />}
+    </AdminCard>
+  );
+}
+
+function ProductDialog({ initial, categories, onClose, onSaved }: { initial: Partial<Product>; categories: Category[]; onClose: () => void; onSaved: () => void }) {
+  const [p, setP] = useState(initial);
+  const [busy, setBusy] = useState(false);
+
+  async function onImage(file?: File) {
+    if (!file) return;
+    setBusy(true);
+    try { setP((x) => ({ ...x, image_url: null })); const url = await uploadMedia(file, "products"); setP((x) => ({ ...x, image_url: url })); }
+    catch (e) { toast.error(e instanceof Error ? e.message : "تعذر رفع الصورة"); }
+    finally { setBusy(false); }
+  }
+
+  async function save() {
+    if (!p.name?.trim()) return toast.error("اسم المنتج مطلوب");
+    const price = Number(p.price);
+    if (!Number.isFinite(price) || price < 0) return toast.error("السعر غير صحيح");
+    setBusy(true);
+    const row = {
+      name: p.name.trim(), description: p.description?.trim() ?? "", price, category_id: p.category_id ?? null,
+      image_url: p.image_url ?? null, is_active: p.is_active ?? true, is_available: p.is_available ?? true,
+      is_popular: p.is_popular ?? false, sort_order: Number(p.sort_order ?? 0),
+    };
+    const { error } = p.id ? await supabase.from("products").update(row).eq("id", p.id) : await supabase.from("products").insert(row);
+    setBusy(false);
+    if (error) return toast.error("تعذر الحفظ");
+    toast.success("تم حفظ المنتج");
+    onSaved();
+    onClose();
+  }
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent dir="rtl" className="max-h-[90vh] overflow-y-auto">
+        <DialogHeader><DialogTitle>{p.id ? "تعديل منتج" : "إضافة منتج"}</DialogTitle></DialogHeader>
+        <div className="grid gap-4">
+          <F label="اسم المنتج"><Input value={p.name ?? ""} onChange={(e) => setP({ ...p, name: e.target.value })} maxLength={100} /></F>
+          <F label="الوصف بالعربية"><Textarea value={p.description ?? ""} onChange={(e) => setP({ ...p, description: e.target.value })} maxLength={500} /></F>
+          <div className="grid grid-cols-2 gap-3">
+            <F label="السعر"><Input type="number" min="0" step="0.01" value={p.price ?? ""} onChange={(e) => setP({ ...p, price: e.target.value as unknown as number })} /></F>
+            <F label="الترتيب"><Input type="number" value={p.sort_order ?? 0} onChange={(e) => setP({ ...p, sort_order: Number(e.target.value) })} /></F>
+          </div>
+          <F label="التصنيف">
+            <Select value={p.category_id ?? "none"} onValueChange={(v) => setP({ ...p, category_id: v === "none" ? null : v })}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">بدون تصنيف</SelectItem>
+                {categories.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </F>
+          <F label="صورة المنتج">
+            <div className="flex items-center gap-3">
+              {p.image_url ? <img src={p.image_url} alt="" className="h-16 w-16 rounded-xl object-cover" /> : <ImagePlaceholder label="" className="h-16 w-16" />}
+              <Input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => onImage(e.target.files?.[0])} />
+            </div>
+          </F>
+          <div className="flex flex-wrap gap-5 text-sm">
+            <label className="flex items-center gap-2"><Switch checked={p.is_active ?? true} onCheckedChange={(v) => setP({ ...p, is_active: v })} /> ظاهر في القائمة</label>
+            <label className="flex items-center gap-2"><Switch checked={p.is_available ?? true} onCheckedChange={(v) => setP({ ...p, is_available: v })} /> متوفر</label>
+            <label className="flex items-center gap-2"><Switch checked={p.is_popular ?? false} onCheckedChange={(v) => setP({ ...p, is_popular: v })} /> مميز</label>
+          </div>
+        </div>
+        <DialogFooter className="gap-2">
+          <Button variant="outline" onClick={onClose}>إلغاء</Button>
+          <Button onClick={save} disabled={busy}>{busy && <Loader2 className="animate-spin" />} حفظ</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function AdminCategories() {
+  const qc = useQueryClient();
+  const { data = [], isLoading } = useAdminCategories();
+  const [name, setName] = useState("");
+  const refresh = () => { qc.invalidateQueries({ queryKey: ["admin"] }); qc.invalidateQueries({ queryKey: ["categories"] }); };
+
+  async function add() {
+    if (!name.trim()) return;
+    const { error } = await supabase.from("categories").insert({ name: name.trim(), sort_order: data.length + 1 });
+    if (error) return toast.error("تعذر الإضافة");
+    setName(""); toast.success("تمت إضافة التصنيف"); refresh();
+  }
+  async function update(c: Category, patch: Partial<Category>) {
+    const { error } = await supabase.from("categories").update(patch).eq("id", c.id);
+    if (error) return toast.error("تعذر التحديث");
+    refresh();
+  }
+  async function del(id: string) {
+    const { error } = await supabase.from("categories").delete().eq("id", id);
+    if (error) return toast.error("تعذر الحذف");
+    refresh();
+  }
+
+  return (
+    <AdminCard title="التصنيفات">
+      <div className="mb-5 flex gap-2">
+        <Input placeholder="اسم التصنيف الجديد" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} />
+        <Button onClick={add}><Plus /> إضافة</Button>
+      </div>
+      {isLoading ? <Loader2 className="mx-auto animate-spin text-sky" /> : (
+        <div className="space-y-2">
+          {data.map((c) => (
+            <div key={c.id} className="flex flex-wrap items-center gap-3 rounded-2xl border border-border p-3">
+              <Input defaultValue={c.name} className="max-w-xs flex-1" onBlur={(e) => e.target.value.trim() && e.target.value !== c.name && update(c, { name: e.target.value.trim() })} />
+              <Input type="number" defaultValue={c.sort_order} className="w-20" onBlur={(e) => Number(e.target.value) !== c.sort_order && update(c, { sort_order: Number(e.target.value) })} />
+              <label className="flex items-center gap-2 text-sm"><Switch checked={c.is_active} onCheckedChange={(v) => update(c, { is_active: v })} /> مفعّل</label>
+              <ConfirmDelete onConfirm={() => del(c.id)} />
+            </div>
+          ))}
+        </div>
+      )}
+    </AdminCard>
+  );
+}
+
+export { Trash2 };
