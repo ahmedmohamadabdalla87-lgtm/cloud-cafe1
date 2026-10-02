@@ -1,0 +1,103 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { Loader2, Save } from "lucide-react";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import type { Settings } from "@/lib/site";
+import { AdminCard, F } from "./shared";
+
+type Key = keyof Settings;
+const GROUPS: { title: string; fields: { k: Key; l: string; area?: boolean; ltr?: boolean; num?: boolean }[] }[] = [
+  { title: "الهوية", fields: [{ k: "name", l: "اسم الكافيه (إنجليزي)", ltr: true }, { k: "name_ar", l: "الاسم بالعربية" }] },
+  {
+    title: "نصوص الموقع",
+    fields: [
+      { k: "hero_title", l: "عنوان الواجهة" },
+      { k: "hero_description", l: "وصف الواجهة", area: true },
+      { k: "about_text", l: "نص «عن كلاود»", area: true },
+      { k: "description", l: "وصف مختصر", area: true },
+      { k: "opening_hours", l: "ساعات العمل" },
+    ],
+  },
+  {
+    title: "التواصل والموقع",
+    fields: [
+      { k: "phone", l: "رقم الهاتف", ltr: true },
+      { k: "whatsapp", l: "رقم واتساب (اتركه فارغاً لاستخدام رقم الهاتف)", ltr: true },
+      { k: "address", l: "العنوان" },
+      { k: "plus_code", l: "رمز الموقع (Plus Code)", ltr: true },
+      { k: "maps_url", l: "رابط Google Maps", ltr: true },
+    ],
+  },
+  { title: "التقييم المعروض", fields: [{ k: "rating", l: "التقييم من 5", num: true }, { k: "reviews_count", l: "عدد التقييمات", num: true }] },
+  {
+    title: "روابط التواصل الاجتماعي",
+    fields: [{ k: "instagram", l: "Instagram", ltr: true }, { k: "facebook", l: "Facebook", ltr: true }, { k: "tiktok", l: "TikTok", ltr: true }],
+  },
+  { title: "العملة", fields: [{ k: "currency", l: "رمز العملة (مثال: SDG)", ltr: true }] },
+];
+
+export function AdminSettings() {
+  const qc = useQueryClient();
+  const { data, isLoading } = useQuery({
+    queryKey: ["admin", "settings"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("cafe_settings").select("*").eq("id", 1).single();
+      if (error) throw error;
+      return data;
+    },
+  });
+  const [s, setS] = useState<Settings | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (data) setS(data); }, [data]);
+
+  if (isLoading || !s) return <Loader2 className="mx-auto animate-spin text-sky" />;
+
+  async function save() {
+    if (!s) return;
+    const rating = Number(s.rating);
+    if (!(rating >= 0 && rating <= 5)) return toast.error("التقييم يجب أن يكون بين 0 و 5");
+    setBusy(true);
+    const { id: _id, updated_at: _u, ...rest } = s;
+    const { error } = await supabase.from("cafe_settings").update({ ...rest, rating, reviews_count: Number(s.reviews_count) }).eq("id", 1);
+    setBusy(false);
+    if (error) return toast.error("تعذر حفظ الإعدادات");
+    toast.success("تم حفظ الإعدادات");
+    qc.invalidateQueries({ queryKey: ["settings"] });
+    qc.invalidateQueries({ queryKey: ["admin", "settings"] });
+  }
+
+  return (
+    <div className="space-y-6">
+      {GROUPS.map((g) => (
+        <AdminCard key={g.title} title={g.title}>
+          <div className="grid gap-4 md:grid-cols-2">
+            {g.fields.map((f) => (
+              <div key={f.k} className={f.area ? "md:col-span-2" : ""}>
+                <F label={f.l}>
+                  {f.area ? (
+                    <Textarea rows={4} value={String(s[f.k] ?? "")} onChange={(e) => setS({ ...s, [f.k]: e.target.value })} />
+                  ) : (
+                    <Input
+                      dir={f.ltr ? "ltr" : undefined}
+                      type={f.num ? "number" : "text"}
+                      step={f.k === "rating" ? "0.1" : undefined}
+                      value={String(s[f.k] ?? "")}
+                      onChange={(e) => setS({ ...s, [f.k]: e.target.value })}
+                    />
+                  )}
+                </F>
+              </div>
+            ))}
+          </div>
+        </AdminCard>
+      ))}
+      <div className="sticky bottom-4 flex justify-end">
+        <Button size="lg" onClick={save} disabled={busy} className="shadow-float">{busy ? <Loader2 className="animate-spin" /> : <Save />} حفظ الإعدادات</Button>
+      </div>
+    </div>
+  );
+}
