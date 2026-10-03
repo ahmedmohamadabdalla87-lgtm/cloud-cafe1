@@ -156,18 +156,29 @@ export function AdminCategories() {
   const qc = useQueryClient();
   const { data = [], isLoading } = useAdminCategories();
   const [name, setName] = useState("");
+  const [nameEn, setNameEn] = useState("");
   const refresh = () => { qc.invalidateQueries({ queryKey: ["admin"] }); qc.invalidateQueries({ queryKey: ["categories"] }); };
 
   async function add() {
     if (!name.trim()) return;
-    const { error } = await supabase.from("categories").insert({ name: name.trim(), sort_order: data.length + 1 });
+    const { error } = await supabase.from("categories").insert({ name: name.trim(), name_en: nameEn.trim() || null, sort_order: data.length + 1 });
     if (error) return toast.error("تعذر الإضافة");
-    setName(""); toast.success("تمت إضافة التصنيف"); refresh();
+    setName(""); setNameEn(""); toast.success("تمت إضافة التصنيف"); refresh();
   }
   async function update(c: Category, patch: Partial<Category>) {
     const { error } = await supabase.from("categories").update(patch).eq("id", c.id);
     if (error) return toast.error("تعذر التحديث");
     refresh();
+  }
+  async function onImage(c: Category, file?: File) {
+    if (!file) return;
+    try {
+      const url = await uploadMedia(file, "categories");
+      await update(c, { image_url: url });
+      toast.success("تم رفع صورة التصنيف");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "تعذر رفع الصورة");
+    }
   }
   async function del(id: string) {
     const { error } = await supabase.from("categories").delete().eq("id", id);
@@ -177,17 +188,24 @@ export function AdminCategories() {
 
   return (
     <AdminCard title="التصنيفات">
-      <div className="mb-5 flex gap-2">
-        <Input placeholder="اسم التصنيف الجديد" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} />
+      <div className="mb-5 flex flex-wrap gap-2">
+        <Input placeholder="الاسم بالعربية" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} />
+        <Input placeholder="الاسم بالإنجليزية (اختياري)" value={nameEn} onChange={(e) => setNameEn(e.target.value)} maxLength={60} className="font-latin" dir="ltr" />
         <Button onClick={add}><Plus /> إضافة</Button>
       </div>
       {isLoading ? <Loader2 className="mx-auto animate-spin text-sky" /> : (
         <div className="space-y-2">
           {data.map((c) => (
             <div key={c.id} className="flex flex-wrap items-center gap-3 rounded-2xl border border-border p-3">
-              <Input defaultValue={c.name} className="max-w-xs flex-1" onBlur={(e) => e.target.value.trim() && e.target.value !== c.name && update(c, { name: e.target.value.trim() })} />
+              {c.image_url ? <img src={c.image_url} alt="" className="h-12 w-12 rounded-xl object-cover" /> : <ImagePlaceholder label="" className="h-12 w-12" />}
+              <Input defaultValue={c.name} className="max-w-xs flex-1" placeholder="الاسم بالعربية" onBlur={(e) => e.target.value.trim() && e.target.value !== c.name && update(c, { name: e.target.value.trim() })} />
+              <Input defaultValue={c.name_en ?? ""} className="max-w-xs flex-1 font-latin" dir="ltr" placeholder="English name" onBlur={(e) => { const v = e.target.value.trim(); if (v !== (c.name_en ?? "")) update(c, { name_en: v || null }); }} />
               <Input type="number" defaultValue={c.sort_order} className="w-20" onBlur={(e) => Number(e.target.value) !== c.sort_order && update(c, { sort_order: Number(e.target.value) })} />
               <label className="flex items-center gap-2 text-sm"><Switch checked={c.is_active} onCheckedChange={(v) => update(c, { is_active: v })} /> مفعّل</label>
+              <label className="cursor-pointer text-xs font-semibold text-sky underline-offset-2 hover:underline">
+                {c.image_url ? "تغيير الصورة" : "إضافة صورة"}
+                <Input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e) => { onImage(c, e.target.files?.[0]); e.target.value = ""; }} />
+              </label>
               <ConfirmDelete onConfirm={() => del(c.id)} />
             </div>
           ))}
