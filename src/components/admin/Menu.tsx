@@ -197,15 +197,23 @@ export function AdminCategories() {
         <div className="space-y-2">
           {data.map((c) => (
             <div key={c.id} className="flex flex-wrap items-center gap-3 rounded-2xl border border-border p-3">
-              {c.image_url ? <img src={c.image_url} alt="" className="h-12 w-12 rounded-xl object-cover" /> : <ImagePlaceholder label="" className="h-12 w-12" />}
+              {c.image_url ? <img src={c.image_url} alt="" className="h-14 w-14 rounded-xl object-cover" /> : <ImagePlaceholder label="" className="h-14 w-14" />}
+              <div className="flex flex-col gap-1">
+                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-sky/40 px-3 py-1.5 text-xs font-semibold text-sky transition hover:bg-sky/10">
+                  <ImagePlus className="h-3.5 w-3.5" />
+                  {c.image_url ? "تغيير الأيقونة" : "إضافة صورة أيقونية"}
+                  <Input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e) => { onImage(c, e.target.files?.[0]); e.target.value = ""; }} />
+                </label>
+                {c.image_url && (
+                  <button type="button" onClick={() => update(c, { image_url: null })} className="text-xs text-muted-foreground underline-offset-2 hover:text-destructive hover:underline">
+                    إزالة الصورة
+                  </button>
+                )}
+              </div>
               <Input defaultValue={c.name} className="max-w-xs flex-1" placeholder="الاسم بالعربية" onBlur={(e) => e.target.value.trim() && e.target.value !== c.name && update(c, { name: e.target.value.trim() })} />
               <Input defaultValue={c.name_en ?? ""} className="max-w-xs flex-1 font-latin" dir="ltr" placeholder="English name" onBlur={(e) => { const v = e.target.value.trim(); if (v !== (c.name_en ?? "")) update(c, { name_en: v || null }); }} />
               <Input type="number" defaultValue={c.sort_order} className="w-20" onBlur={(e) => Number(e.target.value) !== c.sort_order && update(c, { sort_order: Number(e.target.value) })} />
               <label className="flex items-center gap-2 text-sm"><Switch checked={c.is_active} onCheckedChange={(v) => update(c, { is_active: v })} /> مفعّل</label>
-              <label className="cursor-pointer text-xs font-semibold text-sky underline-offset-2 hover:underline">
-                {c.image_url ? "تغيير الصورة" : "إضافة صورة"}
-                <Input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e) => { onImage(c, e.target.files?.[0]); e.target.value = ""; }} />
-              </label>
               <ConfirmDelete onConfirm={() => del(c.id)} />
             </div>
           ))}
