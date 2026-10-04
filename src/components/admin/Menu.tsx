@@ -37,8 +37,19 @@ export function AdminProducts() {
     },
   });
   const [editing, setEditing] = useState<Partial<Product> | null>(null);
+  const [q, setQ] = useState("");
+  const opts = useQuery({
+    queryKey: ["admin", "options"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("product_options").select("*").order("sort_order");
+      if (error) throw error;
+      return data;
+    },
+  });
+  const needle = q.trim().toLowerCase();
+  const shown = needle ? data.filter((p) => `${p.name} ${p.description}`.toLowerCase().includes(needle)) : data;
 
-  const refresh = () => { qc.invalidateQueries({ queryKey: ["admin"] }); qc.invalidateQueries({ queryKey: ["products"] }); };
+  const refresh = () => { qc.invalidateQueries({ queryKey: ["admin"] }); qc.invalidateQueries({ queryKey: ["products"] }); qc.invalidateQueries({ queryKey: ["options"] }); };
 
   async function toggle(p: Product, field: "is_active" | "is_popular" | "is_available", v: boolean) {
     const { error } = await supabase.from("products").update({ [field]: v } as { is_active?: boolean }).eq("id", p.id);
@@ -54,15 +65,20 @@ export function AdminProducts() {
 
   return (
     <AdminCard title={`المنتجات (${data.length})`} action={<Button onClick={() => setEditing({ is_active: true, is_available: true, is_popular: false })}><Plus /> إضافة منتج</Button>}>
+      <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ابحث عن منتج..." className="mb-4 h-11" />
       {isLoading ? <Loader2 className="mx-auto animate-spin text-sky" /> : data.length === 0 ? (
         <p className="py-10 text-center text-muted-foreground">لم تتم إضافة منتجات بعد. أضف أول منتج بالاسم والسعر الحقيقيين.</p>
+      ) : shown.length === 0 ? (
+        <p className="py-10 text-center text-muted-foreground">لا توجد منتجات مطابقة لبحثك</p>
       ) : (
         <div className="grid gap-3">
-          {data.map((p) => (
+          {shown.map((p) => {
+            const po = (opts.data ?? []).filter((o) => o.product_id === p.id);
+            return (
             <div key={p.id} className="grid gap-3 rounded-2xl border border-border p-3 md:grid-cols-[64px_1fr_auto] md:items-center">
               {p.image_url ? <img src={p.image_url} alt="" className="h-16 w-16 rounded-xl object-cover" /> : <ImagePlaceholder label="" className="h-16 w-16" />}
               <div className="min-w-0">
-                <p className="font-semibold text-deep">{p.name} <span className="text-sm font-normal text-coffee">· {formatPrice(p.price)}</span></p>
+                <p className="font-semibold text-deep">{p.name} <span className="text-sm font-normal text-coffee">· {po.length ? po.map((o) => `${o.name} ${formatPrice(o.price)}`).join(" / ") : formatPrice(p.price)}</span></p>
                 <p className="text-xs text-muted-foreground">{cats.data?.find((c) => c.id === p.category_id)?.name ?? "بدون تصنيف"}</p>
               </div>
               <div className="flex flex-wrap items-center gap-4 text-xs">
@@ -73,17 +89,21 @@ export function AdminProducts() {
                 <ConfirmDelete onConfirm={() => del(p.id)} />
               </div>
             </div>
-          ))}
+          );})}
         </div>
       )}
-      {editing && <ProductDialog initial={editing} categories={cats.data ?? []} onClose={() => setEditing(null)} onSaved={refresh} />}
+      {editing && <ProductDialog initial={editing} initialOptions={(opts.data ?? []).filter((o) => o.product_id === editing.id).map((o) => ({ id: o.id, name: o.name, price: String(o.price) }))} categories={cats.data ?? []} onClose={() => setEditing(null)} onSaved={refresh} />}
     </AdminCard>
   );
 }
 
-function ProductDialog({ initial, categories, onClose, onSaved }: { initial: Partial<Product>; categories: Category[]; onClose: () => void; onSaved: () => void }) {
+type OptRow = { id?: string; name: string; price: string };
+
+function ProductDialog({ initial, initialOptions, categories, onClose, onSaved }: { initial: Partial<Product>; initialOptions: OptRow[]; categories: Category[]; onClose: () => void; onSaved: () => void }) {
   const [p, setP] = useState(initial);
   const [busy, setBusy] = useState(false);
+  const [hasSizes, setHasSizes] = useState(initialOptions.length > 0);
+  const [options, setOptions] = useState<OptRow[]>(initialOptions.length ? initialOptions : [{ name: "", price: "" }]);
 
   async function onImage(file?: File) {
     if (!file) return;
@@ -95,17 +115,35 @@ function ProductDialog({ initial, categories, onClose, onSaved }: { initial: Par
 
   async function save() {
     if (!p.name?.trim()) return toast.error("اسم المنتج مطلوب");
-    const price = Number(p.price);
-    if (!Number.isFinite(price) || price < 0) return toast.error("السعر غير صحيح");
+    let price = Number(p.price);
+    const clean = options.map((o) => ({ ...o, name: o.name.trim(), n: Number(o.price) }));
+    if (hasSizes) {
+      if (clean.length === 0 || clean.some((o) => !o.name || o.price === "" || !Number.isFinite(o.n) || o.n < 0))
+        return toast.error("أدخل اسم وسعر صحيح لكل حجم");
+      price = Math.min(...clean.map((o) => o.n));
+    } else if (!Number.isFinite(price) || price < 0 || String(p.price ?? "") === "") return toast.error("السعر غير صحيح");
     setBusy(true);
     const row = {
       name: p.name.trim(), description: p.description?.trim() ?? "", price, category_id: p.category_id ?? null,
       image_url: p.image_url ?? null, is_active: p.is_active ?? true, is_available: p.is_available ?? true,
       is_popular: p.is_popular ?? false, sort_order: Number(p.sort_order ?? 0),
     };
-    const { error } = p.id ? await supabase.from("products").update(row).eq("id", p.id) : await supabase.from("products").insert(row);
+    const res = p.id
+      ? await supabase.from("products").update(row).eq("id", p.id).select("id").single()
+      : await supabase.from("products").insert(row).select("id").single();
+    if (res.error || !res.data) { setBusy(false); return toast.error("تعذر الحفظ"); }
+    const pid = res.data.id;
+    const keep = hasSizes ? clean.filter((o) => o.id).map((o) => o.id!) : [];
+    const removed = initialOptions.filter((o) => o.id && !keep.includes(o.id)).map((o) => o.id!);
+    if (removed.length) await supabase.from("product_options").delete().in("id", removed);
+    if (hasSizes) {
+      for (const [i, o] of clean.entries()) {
+        const r = { product_id: pid, name: o.name, price: o.n, sort_order: i };
+        const { error } = o.id ? await supabase.from("product_options").update(r).eq("id", o.id) : await supabase.from("product_options").insert(r);
+        if (error) { setBusy(false); return toast.error("تعذر حفظ الأحجام"); }
+      }
+    }
     setBusy(false);
-    if (error) return toast.error("تعذر الحفظ");
     toast.success("تم حفظ المنتج");
     onSaved();
     onClose();
@@ -118,8 +156,21 @@ function ProductDialog({ initial, categories, onClose, onSaved }: { initial: Par
         <div className="grid gap-4">
           <F label="اسم المنتج"><Input value={p.name ?? ""} onChange={(e) => setP({ ...p, name: e.target.value })} maxLength={100} /></F>
           <F label="الوصف بالعربية"><Textarea value={p.description ?? ""} onChange={(e) => setP({ ...p, description: e.target.value })} maxLength={500} /></F>
+          <label className="flex items-center gap-2 text-sm"><Switch checked={hasSizes} onCheckedChange={setHasSizes} /> للمنتج أحجام أو خيارات بأسعار مختلفة</label>
+          {hasSizes ? (
+            <div className="space-y-2 rounded-2xl border border-border p-3">
+              {options.map((o, i) => (
+                <div key={i} className="flex gap-2">
+                  <Input placeholder="الحجم (مثلاً: صغير)" value={o.name} maxLength={40} onChange={(e) => setOptions(options.map((x, j) => j === i ? { ...x, name: e.target.value } : x))} />
+                  <Input placeholder="السعر" type="number" min="0" step="0.01" className="w-32" value={o.price} onChange={(e) => setOptions(options.map((x, j) => j === i ? { ...x, price: e.target.value } : x))} />
+                  <Button size="icon" variant="ghost" aria-label="حذف الحجم" onClick={() => setOptions(options.filter((_, j) => j !== i))}><Trash2 /></Button>
+                </div>
+              ))}
+              <Button size="sm" variant="outline" onClick={() => setOptions([...options, { name: "", price: "" }])}><Plus /> إضافة حجم</Button>
+            </div>
+          ) : null}
           <div className="grid grid-cols-2 gap-3">
-            <F label="السعر"><Input type="number" min="0" step="0.01" value={p.price ?? ""} onChange={(e) => setP({ ...p, price: e.target.value as unknown as number })} /></F>
+            {!hasSizes && <F label="السعر"><Input type="number" min="0" step="0.01" value={p.price ?? ""} onChange={(e) => setP({ ...p, price: e.target.value as unknown as number })} /></F>}
             <F label="الترتيب"><Input type="number" value={p.sort_order ?? 0} onChange={(e) => setP({ ...p, sort_order: Number(e.target.value) })} /></F>
           </div>
           <F label="التصنيف">

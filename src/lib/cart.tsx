@@ -1,7 +1,10 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
 export type CartItem = {
+  key: string;
   productId: string;
+  optionId: string | null;
+  optionName: string | null;
   name: string;
   price: number;
   imageUrl: string | null;
@@ -12,14 +15,14 @@ type CartCtx = {
   items: CartItem[];
   count: number;
   total: number;
-  add: (item: Omit<CartItem, "quantity">) => void;
-  setQty: (productId: string, qty: number) => void;
-  remove: (productId: string) => void;
+  add: (item: Omit<CartItem, "quantity" | "key">) => void;
+  setQty: (key: string, qty: number) => void;
+  remove: (key: string) => void;
   clear: () => void;
 };
 
 const Ctx = createContext<CartCtx | null>(null);
-const KEY = "cloud-cafe-cart-v1";
+const KEY = "cloud-cafe-cart-v2";
 
 export function CartProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([]);
@@ -46,20 +49,18 @@ export function CartProvider({ children }: { children: ReactNode }) {
       total: items.reduce((s, i) => s + i.quantity * i.price, 0),
       add: (item) =>
         setItems((prev) => {
-          const found = prev.find((p) => p.productId === item.productId);
-          if (found)
-            return prev.map((p) =>
-              p.productId === item.productId ? { ...p, quantity: Math.min(p.quantity + 1, 50) } : p,
-            );
-          return [...prev, { ...item, quantity: 1 }];
+          const key = `${item.productId}:${item.optionId ?? ""}`;
+          const found = prev.find((p) => p.key === key);
+          if (found) return prev.map((p) => (p.key === key ? { ...p, quantity: Math.min(p.quantity + 1, 50) } : p));
+          return [...prev, { ...item, key, quantity: 1 }];
         }),
-      setQty: (id, qty) =>
+      setQty: (key, qty) =>
         setItems((prev) =>
           qty <= 0
-            ? prev.filter((p) => p.productId !== id)
-            : prev.map((p) => (p.productId === id ? { ...p, quantity: Math.min(qty, 50) } : p)),
+            ? prev.filter((p) => p.key !== key)
+            : prev.map((p) => (p.key === key ? { ...p, quantity: Math.min(qty, 50) } : p)),
         ),
-      remove: (id) => setItems((prev) => prev.filter((p) => p.productId !== id)),
+      remove: (key) => setItems((prev) => prev.filter((p) => p.key !== key)),
       clear: () => setItems([]),
     }),
     [items],

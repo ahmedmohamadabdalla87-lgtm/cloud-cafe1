@@ -35,24 +35,24 @@ function CartPage() {
           <div className="grid gap-8 lg:grid-cols-[1fr_360px]">
             <ul className="space-y-4">
               {items.map((i) => (
-                <li key={i.productId} className="flex items-center gap-4 rounded-3xl border border-border bg-card p-4 shadow-soft">
+                <li key={i.key} className="flex items-center gap-4 rounded-3xl border border-border bg-card p-4 shadow-soft">
                   {i.imageUrl ? (
                     <img src={i.imageUrl} alt={i.name} className="h-20 w-20 shrink-0 rounded-2xl object-cover" loading="lazy" />
                   ) : (
                     <ImagePlaceholder label="" className="h-20 w-20 shrink-0" />
                   )}
                   <div className="min-w-0 flex-1">
-                    <h3 className="truncate font-semibold text-deep">{i.name}</h3>
+                    <h3 className="truncate font-semibold text-deep">{i.name}{i.optionName ? ` — ${i.optionName}` : ""}</h3>
                     <p className="text-sm text-coffee">{formatPrice(i.price, s.currency)}</p>
                     <div className="mt-2 flex items-center gap-2">
-                      <Button size="icon" variant="outline" className="h-9 w-9" onClick={() => setQty(i.productId, i.quantity - 1)} aria-label="إنقاص"><Minus /></Button>
+                      <Button size="icon" variant="outline" className="h-9 w-9" onClick={() => setQty(i.key, i.quantity - 1)} aria-label="إنقاص"><Minus /></Button>
                       <span className="w-8 text-center font-semibold">{i.quantity}</span>
-                      <Button size="icon" variant="outline" className="h-9 w-9" onClick={() => setQty(i.productId, i.quantity + 1)} aria-label="زيادة"><Plus /></Button>
+                      <Button size="icon" variant="outline" className="h-9 w-9" onClick={() => setQty(i.key, i.quantity + 1)} aria-label="زيادة"><Plus /></Button>
                     </div>
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-2">
                     <span className="font-bold">{formatPrice(i.price * i.quantity, s.currency)}</span>
-                    <Button size="icon" variant="ghost" onClick={() => remove(i.productId)} aria-label="حذف"><Trash2 className="text-destructive" /></Button>
+                    <Button size="icon" variant="ghost" onClick={() => remove(i.key)} aria-label="حذف"><Trash2 className="text-destructive" /></Button>
                   </div>
                 </li>
               ))}
