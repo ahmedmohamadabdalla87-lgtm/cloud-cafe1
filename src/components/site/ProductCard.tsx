@@ -41,7 +41,7 @@ export function ProductCard({ product, currency }: { product: Product; currency:
             size="sm"
             disabled={unavailable}
             onClick={() => {
-              add({ productId: product.id, name: product.name, price: Number(product.price), imageUrl: product.image_url });
+              add({ productId: product.id, optionId: null, optionName: null, name: product.name, price: Number(product.price), imageUrl: product.image_url });
               toast.success("تمت إضافة المنتج إلى السلة");
             }}
           >
