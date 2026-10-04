@@ -128,8 +128,8 @@ function Checkout() {
           <h2 className="mb-4 text-lg font-semibold text-deep">ملخص الطلب</h2>
           <ul className="space-y-2 text-sm">
             {items.map((i) => (
-              <li key={i.productId} className="flex justify-between gap-3">
-                <span className="min-w-0 truncate">{i.name} × {i.quantity}</span>
+              <li key={i.key} className="flex justify-between gap-3">
+                <span className="min-w-0 truncate">{i.name}{i.optionName ? ` (${i.optionName})` : ""} × {i.quantity}</span>
                 <span className="shrink-0">{formatPrice(i.price * i.quantity, s.currency)}</span>
               </li>
             ))}
