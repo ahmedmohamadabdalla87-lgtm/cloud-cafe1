@@ -2,11 +2,16 @@ import { Plus, Star } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useCart } from "@/lib/cart";
-import { formatPrice, type Product } from "@/lib/site";
+import { useState } from "react";
+import { formatPrice, type Product, type ProductOption } from "@/lib/site";
+import { cn } from "@/lib/utils";
 import { ImagePlaceholder } from "./ui";
 
-export function ProductCard({ product, currency }: { product: Product; currency: string }) {
+export function ProductCard({ product, currency, options = [] }: { product: Product; currency: string; options?: ProductOption[] }) {
   const { add } = useCart();
+  const [sel, setSel] = useState<string | null>(null);
+  const chosen = options.find((o) => o.id === sel) ?? null;
+  const minPrice = options.length ? Math.min(...options.map((o) => Number(o.price))) : Number(product.price);
   const unavailable = !product.is_available;
   return (
     <article className="group flex flex-col overflow-hidden rounded-3xl border border-border bg-card shadow-soft transition hover:-translate-y-1 hover:shadow-float">
@@ -35,13 +40,24 @@ export function ProductCard({ product, currency }: { product: Product; currency:
       <div className="flex flex-1 flex-col gap-2 p-5">
         <h3 className="text-lg font-semibold text-deep">{product.name}</h3>
         {product.description && <p className="line-clamp-2 text-sm text-muted-foreground">{product.description}</p>}
+        {options.length > 0 && (
+          <div className="flex flex-wrap gap-2 pt-1" role="radiogroup" aria-label="اختر الحجم">
+            {options.map((o) => (
+              <button key={o.id} type="button" role="radio" aria-checked={sel === o.id} onClick={() => setSel(o.id)}
+                className={cn("rounded-full border px-3 py-1 text-xs font-semibold transition", sel === o.id ? "border-deep bg-deep text-deep-foreground" : "border-border hover:bg-secondary")}>
+                {o.name} · {formatPrice(o.price, currency)}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="mt-auto flex items-center justify-between gap-3 pt-3">
-          <span className="text-lg font-bold text-coffee">{formatPrice(product.price, currency)}</span>
+          <span className="text-lg font-bold text-coffee">{chosen ? formatPrice(chosen.price, currency) : options.length ? `يبدأ من ${formatPrice(minPrice, currency)}` : formatPrice(product.price, currency)}</span>
           <Button
             size="sm"
             disabled={unavailable}
             onClick={() => {
-              add({ productId: product.id, optionId: null, optionName: null, name: product.name, price: Number(product.price), imageUrl: product.image_url });
+              if (options.length && !chosen) { toast.error("يرجى اختيار الحجم أولاً"); return; }
+              add({ productId: product.id, optionId: chosen?.id ?? null, optionName: chosen?.name ?? null, name: product.name, price: Number(chosen?.price ?? product.price), imageUrl: product.image_url });
               toast.success("تمت إضافة المنتج إلى السلة");
             }}
           >

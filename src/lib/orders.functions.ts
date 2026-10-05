@@ -7,18 +7,12 @@ const createOrderSchema = z
   .object({
     customer_name: z.string().trim().min(2).max(80),
     phone: z.string().trim().regex(phoneRe),
-    order_type: z.enum(["dine_in", "takeaway", "delivery"]),
-    address: z.string().trim().max(300).optional().default(""),
-    delivery_notes: z.string().trim().max(300).optional().default(""),
+    order_type: z.enum(["dine_in", "takeaway"]),
     notes: z.string().trim().max(500).optional().default(""),
     items: z
-      .array(z.object({ productId: z.string().uuid(), quantity: z.number().int().min(1).max(50) }))
+      .array(z.object({ productId: z.string().uuid(), optionId: z.string().uuid().nullable().optional(), quantity: z.number().int().min(1).max(50) }))
       .min(1)
       .max(40),
-  })
-  .refine((d) => d.order_type !== "delivery" || d.address.length >= 5, {
-    message: "address required",
-    path: ["address"],
   });
 
 export const createOrder = createServerFn({ method: "POST" })
@@ -45,12 +39,24 @@ export const createOrder = createServerFn({ method: "POST" })
       return { ok: false as const, error: "تعذر إنشاء الطلب" };
     }
     const map = new Map(products.map((p) => [p.id, p]));
-    const lines: { product_id: string; product_name: string; unit_price: number; quantity: number }[] = [];
+    const { data: opts } = await supabaseAdmin
+      .from("product_options")
+      .select("id,product_id,name,price,is_active")
+      .in("product_id", ids);
+    const lines: { product_id: string; product_name: string; unit_price: number; quantity: number; option_id: string | null; option_name: string | null }[] = [];
     for (const it of data.items) {
       const p = map.get(it.productId);
       if (!p || !p.is_active || !p.is_available)
         return { ok: false as const, error: "بعض المنتجات غير متاحة حالياً، يرجى تحديث السلة" };
-      lines.push({ product_id: p.id, product_name: p.name, unit_price: Number(p.price), quantity: it.quantity });
+      const pOpts = (opts ?? []).filter((o) => o.product_id === p.id && o.is_active);
+      if (pOpts.length > 0) {
+        const o = pOpts.find((x) => x.id === it.optionId);
+        if (!o) return { ok: false as const, error: `يرجى اختيار الحجم لـ ${p.name} (حدّث السلة)` };
+        lines.push({ product_id: p.id, product_name: p.name, unit_price: Number(o.price), quantity: it.quantity, option_id: o.id, option_name: o.name });
+      } else {
+        if (it.optionId) return { ok: false as const, error: "بعض الخيارات لم تعد متاحة، يرجى تحديث السلة" };
+        lines.push({ product_id: p.id, product_name: p.name, unit_price: Number(p.price), quantity: it.quantity, option_id: null, option_name: null });
+      }
     }
     const total = lines.reduce((s, l) => s + l.unit_price * l.quantity, 0);
 
@@ -60,8 +66,6 @@ export const createOrder = createServerFn({ method: "POST" })
         customer_name: data.customer_name,
         phone: data.phone,
         order_type: data.order_type,
-        address: data.order_type === "delivery" ? data.address : null,
-        delivery_notes: data.order_type === "delivery" ? data.delivery_notes || null : null,
         notes: data.notes || null,
         total,
       })
@@ -102,7 +106,7 @@ export const trackOrder = createServerFn({ method: "POST" })
     if (!order || norm(order.phone) !== norm(data.phone)) return { ok: false as const };
     const { data: items } = await supabaseAdmin
       .from("order_items")
-      .select("product_name,unit_price,quantity")
+      .select("product_name,option_name,unit_price,quantity")
       .eq("order_id", order.id);
     const { id: _id, phone: _p, ...safe } = order;
     return { ok: true as const, order: { ...safe, total: Number(safe.total) }, items: items ?? [] };

@@ -11,9 +11,21 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Input } from "@/components/ui/input";
 import { AdminCard } from "./shared";
 import { ReceiptList } from "./Receipts";
+import { ConfirmDelete } from "./ConfirmDelete";
+import { useServerFn } from "@tanstack/react-start";
+import { deleteOrder } from "@/lib/staff.functions";
 
-export function AdminOrders() {
+export function AdminOrders({ canDelete = false }: { canDelete?: boolean }) {
   const qc = useQueryClient();
+  const del = useServerFn(deleteOrder);
+  async function remove(id: string) {
+    try {
+      const r = await del({ data: { id } });
+      if (!r.ok) return toast.error(r.error);
+      toast.success("تم حذف الطلب");
+      qc.invalidateQueries({ queryKey: ["admin"] });
+    } catch { toast.error("تعذر حذف الطلب"); }
+  }
   const [filter, setFilter] = useState<string>("all");
   const [q, setQ] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
@@ -22,7 +34,7 @@ export function AdminOrders() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("orders")
-        .select("*, order_items(product_name,quantity,unit_price)")
+        .select("*, order_items(product_name,option_name,quantity,unit_price)")
         .order("created_at", { ascending: false })
         .limit(300);
       if (error) throw error;
@@ -83,7 +95,7 @@ export function AdminOrders() {
                 <div className="space-y-4 border-t border-border p-4">
                   <ul className="space-y-1 text-sm">
                     {o.order_items.map((it, i) => (
-                      <li key={i} className="flex justify-between"><span>{it.product_name} × {it.quantity}</span><span>{formatPrice(Number(it.unit_price) * it.quantity)}</span></li>
+                      <li key={i} className="flex justify-between"><span>{it.product_name}{it.option_name ? ` (${it.option_name})` : ""} × {it.quantity}</span><span>{formatPrice(Number(it.unit_price) * it.quantity)}</span></li>
                     ))}
                   </ul>
                   {o.address && <p className="text-sm"><b>العنوان:</b> {o.address} {o.delivery_notes && `— ${o.delivery_notes}`}</p>}
@@ -97,6 +109,9 @@ export function AdminOrders() {
                         {Object.entries(ORDER_STATUS_LABELS).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}
                       </SelectContent>
                     </Select>
+                    {canDelete && (o.status === "completed" || o.status === "cancelled") && (
+                      <span className="flex items-center text-sm text-destructive">حذف الطلب <ConfirmDelete label="حذف الطلب" onConfirm={() => remove(o.id)} /></span>
+                    )}
                   </div>
                   <ReceiptList orderId={o.id} />
                 </div>

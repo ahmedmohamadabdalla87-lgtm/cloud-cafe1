@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import {
-  BarChart3, Image, Landmark, Loader2, LogOut, MessageSquareQuote, Receipt, Settings, ShoppingCart, Tags, UtensilsCrossed, Menu as MenuIcon, X,
+  BarChart3, Image, Landmark, Loader2, LogOut, MessageSquareQuote, Receipt, Settings, ShoppingCart, Tags, UtensilsCrossed, Menu as MenuIcon, X, Users, History,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -20,6 +20,8 @@ import { AdminBanks } from "@/components/admin/Banks";
 import { AdminGallery } from "@/components/admin/Gallery";
 import { AdminReviews } from "@/components/admin/Reviews";
 import { AdminSettings } from "@/components/admin/SettingsForm";
+import { AdminStaff } from "@/components/admin/Staff";
+import { AdminLogs } from "@/components/admin/Logs";
 
 export const Route = createFileRoute("/admin")({
   ssr: false,
@@ -36,15 +38,17 @@ export const Route = createFileRoute("/admin")({
 });
 
 const TABS = [
-  { id: "overview", label: "نظرة عامة", icon: BarChart3 },
-  { id: "orders", label: "الطلبات", icon: ShoppingCart },
-  { id: "receipts", label: "الإيصالات والمدفوعات", icon: Receipt },
-  { id: "products", label: "المنتجات", icon: UtensilsCrossed },
-  { id: "categories", label: "التصنيفات", icon: Tags },
-  { id: "banks", label: "الحسابات البنكية", icon: Landmark },
-  { id: "gallery", label: "معرض الصور", icon: Image },
-  { id: "reviews", label: "التقييمات", icon: MessageSquareQuote },
-  { id: "settings", label: "معلومات الكافيه والإعدادات", icon: Settings },
+  { id: "overview", label: "نظرة عامة", icon: BarChart3, perm: null },
+  { id: "orders", label: "الطلبات", icon: ShoppingCart, perm: "orders" },
+  { id: "receipts", label: "الإيصالات والمدفوعات", icon: Receipt, perm: "payments" },
+  { id: "products", label: "المنتجات", icon: UtensilsCrossed, perm: "products" },
+  { id: "categories", label: "التصنيفات", icon: Tags, perm: "products" },
+  { id: "banks", label: "الحسابات البنكية", icon: Landmark, perm: "banks" },
+  { id: "gallery", label: "معرض الصور", icon: Image, perm: "content" },
+  { id: "reviews", label: "التقييمات", icon: MessageSquareQuote, perm: "content" },
+  { id: "settings", label: "معلومات الكافيه والإعدادات", icon: Settings, perm: "settings" },
+  { id: "staff", label: "الموظفون والصلاحيات", icon: Users, perm: "staff" },
+  { id: "logs", label: "سجل النشاط", icon: History, perm: "logs" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
 
@@ -52,6 +56,7 @@ function AdminPage() {
   const [session, setSession] = useState<Session | null>(null);
   const [ready, setReady] = useState(false);
   const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
+  const [perms, setPerms] = useState<string[]>([]);
 
   useEffect(() => {
     const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
@@ -65,7 +70,16 @@ function AdminPage() {
   useEffect(() => {
     if (!session) { setIsAdmin(null); return; }
     setIsAdmin(null);
-    supabase.rpc("claim_first_admin").then(({ data, error }) => setIsAdmin(!error && !!data));
+    (async () => {
+      const uid = session.user.id;
+      const { data: owner } = await supabase.rpc("claim_first_admin");
+      if (owner) { setPerms(["*"]); setIsAdmin(true); return; }
+      const { data: staff } = await supabase.rpc("is_staff", { _uid: uid });
+      if (!staff) { setIsAdmin(false); return; }
+      const { data: p } = await supabase.from("staff_permissions").select("permission").eq("user_id", uid);
+      setPerms((p ?? []).map((x) => x.permission));
+      setIsAdmin(true);
+    })();
   }, [session?.user.id]);
 
   if (!ready || (session && isAdmin === null))
@@ -81,7 +95,7 @@ function AdminPage() {
         </div>
       </div>
     );
-  return <Dashboard email={session.user.email ?? ""} />;
+  return <Dashboard email={session.user.email ?? ""} userId={session.user.id} perms={perms} />;
 }
 
 function Login() {
@@ -134,7 +148,9 @@ function Login() {
   );
 }
 
-function Dashboard({ email }: { email: string }) {
+function Dashboard({ email, userId, perms }: { email: string; userId: string; perms: string[] }) {
+  const allowed = TABS.filter((t) => !t.perm || perms.includes("*") || perms.includes(t.perm));
+  const can = (p: string) => perms.includes("*") || perms.includes(p);
   const [tab, setTab] = useState<Tab>("overview");
   const [open, setOpen] = useState(false);
   const qc = useQueryClient();
@@ -147,7 +163,7 @@ function Dashboard({ email }: { email: string }) {
 
   const nav = (
     <nav className="space-y-1">
-      {TABS.map(({ id, label, icon: Icon }) => (
+      {allowed.map(({ id, label, icon: Icon }) => (
         <button
           key={id}
           onClick={() => { setTab(id); setOpen(false); }}
@@ -191,8 +207,8 @@ function Dashboard({ email }: { email: string }) {
 
       <main className="min-w-0 p-4 md:p-8">
         <h1 className="mb-6 text-2xl font-bold text-deep md:text-3xl">{TABS.find((t) => t.id === tab)?.label}</h1>
-        {tab === "overview" && <AdminOverview onGo={(t) => setTab(t as Tab)} />}
-        {tab === "orders" && <AdminOrders />}
+        {tab === "overview" && <AdminOverview onGo={(t) => allowed.some((a) => a.id === t) && setTab(t as Tab)} canOrders={can("orders") || can("payments")} />}
+        {tab === "orders" && <AdminOrders canDelete={can("orders")} />}
         {tab === "receipts" && <AdminReceipts />}
         {tab === "products" && <AdminProducts />}
         {tab === "categories" && <AdminCategories />}
@@ -200,6 +216,8 @@ function Dashboard({ email }: { email: string }) {
         {tab === "gallery" && <AdminGallery />}
         {tab === "reviews" && <AdminReviews />}
         {tab === "settings" && <AdminSettings />}
+        {tab === "staff" && <AdminStaff selfId={userId} />}
+        {tab === "logs" && <AdminLogs />}
       </main>
     </div>
   );

@@ -1,12 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Coffee } from "lucide-react";
+import { ArrowRight, Coffee, Search } from "lucide-react";
+import { Input } from "@/components/ui/input";
 import { useState } from "react";
 import { ProductCard } from "@/components/site/ProductCard";
 import { EmptyState, PageHero } from "@/components/site/ui";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
-import { categoriesQuery, DEFAULT_SETTINGS, productsQuery, settingsQuery, type Category } from "@/lib/site";
+import { categoriesQuery, DEFAULT_SETTINGS, optionsQuery, productsQuery, settingsQuery, type Category } from "@/lib/site";
 
 export const Route = createFileRoute("/menu")({
   head: () => ({
@@ -55,16 +56,29 @@ function MenuPage() {
   const { data: s = DEFAULT_SETTINGS } = useQuery(settingsQuery);
   const cats = useQuery(categoriesQuery);
   const prods = useQuery(productsQuery);
+  const opts = useQuery(optionsQuery);
   const [active, setActive] = useState<string | null>(null);
+  const [q, setQ] = useState("");
+  const norm = (t: string) => t.toLowerCase().replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").trim();
+  const nq = norm(q);
+  const optsFor = (id: string) => (opts.data ?? []).filter((o) => o.product_id === id);
+  const catName = (id: string | null) => { const c = (cats.data ?? []).find((x) => x.id === id); return c ? `${c.name} ${c.name_en ?? ""}` : ""; };
+  const matches = (p: { name: string; description: string; category_id: string | null }) =>
+    !nq || norm(`${p.name} ${p.description} ${catName(p.category_id)}`).includes(nq);
 
   const activeCategory = (cats.data ?? []).find((c) => c.id === active) ?? null;
-  const list = (prods.data ?? []).filter((p) => p.category_id === active);
+  const list = (prods.data ?? []).filter((p) => p.category_id === active && matches(p));
+  const searchResults = nq && !activeCategory ? (prods.data ?? []).filter(matches) : null;
   const loading = cats.isLoading || prods.isLoading;
 
   return (
     <>
       <PageHero eyebrow="Cloud Café" title="القائمة">اختر التصنيف ثم أضف ما يناسب لحظتك إلى السلة.</PageHero>
       <section className="container-site py-12">
+        <div className="relative mb-8">
+          <Search className="pointer-events-none absolute right-4 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={activeCategory ? `ابحث في ${activeCategory.name}...` : "ابحث عن مشروب أو وجبة..."} className="h-12 rounded-full pr-12" aria-label="بحث في القائمة" />
+        </div>
         {loading ? (
           <div className="grid gap-4">
             {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-20 rounded-3xl" />)}
@@ -81,16 +95,26 @@ function MenuPage() {
             </div>
             {prods.isError ? (
               <EmptyState title="تعذر تحميل القائمة">يرجى إعادة تحميل الصفحة.</EmptyState>
+            ) : list.length === 0 && nq ? (
+              <EmptyState title="لا توجد نتائج مطابقة" icon={<Search className="h-6 w-6" />}>جرّب كلمة أخرى.</EmptyState>
             ) : list.length === 0 ? (
               <EmptyState title="لا توجد منتجات في هذا التصنيف بعد" icon={<Coffee className="h-6 w-6" />}>
                 سيتم إضافة المنتجات قريباً من إدارة الكافيه.
               </EmptyState>
             ) : (
               <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-                {list.map((p) => <ProductCard key={p.id} product={p} currency={s.currency} />)}
+                {list.map((p) => <ProductCard key={p.id} product={p} currency={s.currency} options={optsFor(p.id)} />)}
               </div>
             )}
           </>
+        ) : searchResults ? (
+          searchResults.length === 0 ? (
+            <EmptyState title="لا توجد نتائج مطابقة" icon={<Search className="h-6 w-6" />}>جرّب كلمة أخرى أو تصفح التصنيفات.</EmptyState>
+          ) : (
+            <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              {searchResults.map((p) => <ProductCard key={p.id} product={p} currency={s.currency} options={optsFor(p.id)} />)}
+            </div>
+          )
         ) : (cats.data ?? []).length === 0 ? (
           <EmptyState title="القائمة قيد التحديث" icon={<Coffee className="h-6 w-6" />}>
             سيتم إضافة التصنيفات قريباً من إدارة الكافيه.
