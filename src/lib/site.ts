@@ -73,6 +73,18 @@ export const productsQuery = queryOptions({
   },
 });
 
+export type ProductOption = Database["public"]["Tables"]["product_options"]["Row"];
+export const optionsQuery = queryOptions({
+  queryKey: ["product_options"],
+  queryFn: async () => {
+    const { data, error } = await supabase.from("product_options").select("*").eq("is_active", true).order("sort_order").order("price");
+    if (error) throw error;
+    return data;
+  },
+});
+
+export const ORDER_TYPES_ALLOWED: OrderType[] = ["dine_in", "takeaway"];
+
 export const banksQuery = queryOptions({
   queryKey: ["banks", "active"],
   queryFn: async () => {

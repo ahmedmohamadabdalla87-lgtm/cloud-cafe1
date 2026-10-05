@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { EmptyState, PageHero } from "@/components/site/ui";
 import { useCart } from "@/lib/cart";
 import { createOrder } from "@/lib/orders.functions";
-import { DEFAULT_SETTINGS, formatPrice, ORDER_TYPE_LABELS, settingsQuery, type OrderType } from "@/lib/site";
+import { DEFAULT_SETTINGS, formatPrice, ORDER_TYPE_LABELS, ORDER_TYPES_ALLOWED, settingsQuery, type OrderType } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/checkout")({
@@ -55,7 +55,6 @@ function Checkout() {
     const errs: { name?: string; phone?: string; address?: string } = {};
     if (v("name").length < 2) errs.name = "يرجى إدخال الاسم الكامل";
     if (!/^[+\d][\d\s-]{6,19}$/.test(v("phone"))) errs.phone = "رقم الهاتف غير صحيح";
-    if (type === "delivery" && v("address").length < 5) errs.address = "يرجى إدخال العنوان";
     setErrors(errs);
     if (Object.keys(errs).length) return;
     setBusy(true);
@@ -64,11 +63,9 @@ function Checkout() {
         data: {
           customer_name: v("name"),
           phone: v("phone"),
-          order_type: type,
-          address: v("address"),
-          delivery_notes: v("delivery_notes"),
+          order_type: type as "dine_in" | "takeaway",
           notes: v("notes"),
-          items: items.map((i) => ({ productId: i.productId, quantity: i.quantity })),
+          items: items.map((i) => ({ productId: i.productId, optionId: i.optionId ?? null, quantity: i.quantity })),
         },
       });
       if (!res.ok) {
@@ -97,8 +94,8 @@ function Checkout() {
           </div>
           <div>
             <Label className="mb-3 block">نوع الطلب</Label>
-            <div className="grid grid-cols-3 gap-3">
-              {(Object.keys(ORDER_TYPE_LABELS) as OrderType[]).map((k) => (
+            <div className="grid grid-cols-2 gap-3">
+              {ORDER_TYPES_ALLOWED.map((k) => (
                 <button
                   type="button"
                   key={k}
@@ -113,12 +110,6 @@ function Checkout() {
               ))}
             </div>
           </div>
-          {type === "delivery" && (
-            <div className="grid gap-5 animate-rise">
-              <Field label="العنوان" error={errors.address}><Input name="address" className="h-12" maxLength={300} /></Field>
-              <Field label="ملاحظات التوصيل (اختياري)"><Input name="delivery_notes" className="h-12" maxLength={300} /></Field>
-            </div>
-          )}
           <Field label="ملاحظات (اختياري)"><Textarea name="notes" rows={3} maxLength={500} /></Field>
           <Button type="submit" size="lg" className="w-full" disabled={busy}>
             {busy && <Loader2 className="animate-spin" />} تأكيد الطلب والمتابعة للدفع
