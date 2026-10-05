@@ -47,7 +47,7 @@ export function AdminStaff({ selfId }: { selfId: string }) {
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [role, setRole] = useState("order_manager");
-  const [perms, setPerms] = useState<Perm[]>(ROLES.order_manager.perms);
+  const [perms, setPerms] = useState<Perm[]>(["orders"]);
   const [busy, setBusy] = useState(false);
 
   const { data = [], isLoading } = useQuery({
@@ -89,7 +89,7 @@ export function AdminStaff({ selfId }: { selfId: string }) {
         <div className="grid gap-3 md:grid-cols-3">
           <Input placeholder="البريد الإلكتروني" dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)} />
           <Input placeholder="الاسم (اختياري)" value={name} onChange={(e) => setName(e.target.value)} />
-          <Select value={role} onValueChange={(v) => { setRole(v); setPerms(ROLES[v].perms); }}>
+          <Select value={role} onValueChange={(v) => { setRole(v); setPerms(ROLES[v]?.perms ?? []); }}>
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>{Object.entries(ROLES).map(([k, v]) => <SelectItem key={k} value={k}>{v.label}</SelectItem>)}</SelectContent>
           </Select>

@@ -5,7 +5,7 @@ import { AdminCard } from "./shared";
 
 function detailText(d: unknown) {
   if (!d || typeof d !== "object") return "";
-  const o = d as Record<string, unknown>;
+  const o = d as { name?: unknown; order?: unknown; bank?: unknown; email?: unknown; from?: unknown; to?: unknown; amount?: unknown; reason?: unknown };
   const parts: string[] = [];
   if (o.name) parts.push(String(o.name));
   if (o.order) parts.push(String(o.order));
