@@ -216,8 +216,10 @@ function Dashboard({ email, userId, perms }: { email: string; userId: string; pe
         {tab === "overview" && <AdminOverview onGo={(t) => allowed.some((a) => a.id === t) && setTab(t as Tab)} canOrders={can("orders") || can("payments")} />}
         {tab === "orders" && <AdminOrders canDelete={can("orders")} />}
         {tab === "receipts" && <AdminReceipts />}
-        {tab === "products" && <AdminProducts />}     
+        {tab === "products" && <AdminProducts />}
+        {tab === "kitchen" && <AdminKitchen />}
         {tab === "categories" && <AdminCategories />}
+        {tab === "discounts" && <AdminDiscounts />}
         {tab === "banks" && <AdminBanks />}
         {tab === "gallery" && <AdminGallery />}
         {tab === "reviews" && <AdminReviews />}
