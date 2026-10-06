@@ -33,6 +33,7 @@ export const DEFAULT_SETTINGS: Settings = {
   instagram: "",
   facebook: "",
   tiktok: "",
+  logo_url: null,
   currency: "SDG",
   updated_at: "",
 };

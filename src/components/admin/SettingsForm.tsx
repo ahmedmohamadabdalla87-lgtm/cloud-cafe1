@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import type { Settings } from "@/lib/site";
-import { AdminCard, F } from "./shared";
+import { AdminCard, F, uploadMedia } from "./shared";
+import logoAsset from "@/assets/cloud-logo.png";
 
 type Key = keyof Settings;
 const GROUPS: { title: string; fields: { k: Key; l: string; area?: boolean; ltr?: boolean; num?: boolean }[] }[] = [
@@ -72,6 +73,20 @@ export function AdminSettings() {
 
   return (
     <div className="space-y-6">
+      <AdminCard title="شعار الكافيه">
+        <div className="flex flex-wrap items-center gap-4">
+          <img src={s.logo_url || logoAsset} alt="" className="h-20 w-20 rounded-full border border-border bg-cloud object-contain" />
+          <label className="cursor-pointer rounded-full border border-border px-4 py-2 text-sm hover:bg-secondary">
+            رفع شعار جديد
+            <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={async (e) => {
+              const file = e.target.files?.[0]; if (!file) return;
+              try { const url = await uploadMedia(file, "logo"); setS({ ...s, logo_url: url }); toast.success("تم رفع الشعار، اضغط حفظ الإعدادات"); }
+              catch (err) { toast.error(err instanceof Error ? err.message : "تعذر رفع الشعار"); }
+            }} />
+          </label>
+          {s.logo_url && <Button variant="outline" onClick={() => setS({ ...s, logo_url: null })}>استعادة الشعار الافتراضي</Button>}
+        </div>
+      </AdminCard>
       {GROUPS.map((g) => (
         <AdminCard key={g.title} title={g.title}>
           <div className="grid gap-4 md:grid-cols-2">
