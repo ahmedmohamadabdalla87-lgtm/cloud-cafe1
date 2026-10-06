@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
-const PERMS = ["orders", "payments", "products", "banks", "content", "settings", "staff", "logs"] as const;
+const PERMS = ["orders", "payments", "kitchen", "products", "discounts", "banks", "content", "settings", "staff", "logs"] as const;
 
 async function must(ctx: { supabase: any; userId: string }, perm: string) {
   const { data } = await ctx.supabase.rpc("has_permission", { _uid: ctx.userId, _perm: perm });
@@ -93,4 +93,42 @@ export const deleteOrder = createServerFn({ method: "POST" })
       action: "حذف طلب", entity: "orders", entity_id: o.id, details: { order: o.order_number },
     });
     return { ok: true as const };
+  });
+
+export const deleteStaff = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ user_id: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    await must(context, "staff");
+    if (data.user_id === context.userId) return { ok: false as const, error: "لا يمكنك حذف حسابك" };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: isOwner } = await supabaseAdmin.from("user_roles").select("id").eq("user_id", data.user_id).eq("role", "admin").maybeSingle();
+    if (isOwner) return { ok: false as const, error: "لا يمكن حذف حساب المالك" };
+    const { data: s } = await supabaseAdmin.from("staff").select("email").eq("user_id", data.user_id).maybeSingle();
+    await supabaseAdmin.from("staff_permissions").delete().eq("user_id", data.user_id);
+    const { error } = await supabaseAdmin.from("staff").delete().eq("user_id", data.user_id);
+    if (error) return { ok: false as const, error: "تعذر حذف الموظف" };
+    await supabaseAdmin.from("activity_log").insert({
+      actor_id: context.userId, actor_email: (context.claims as any)?.email ?? null,
+      action: "حذف موظف", entity: "staff", entity_id: data.user_id, details: { email: s?.email ?? null },
+    });
+    return { ok: true as const };
+  });
+
+/** Removes completed/cancelled orders older than 30 days (with their receipt files). Runs when staff open the admin. */
+export const autoCleanup = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    await must(context, "orders");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const cutoff = new Date(Date.now() - 30 * 86_400_000).toISOString();
+    const { data: old } = await supabaseAdmin.from("orders").select("id").in("status", ["completed", "cancelled"]).lt("updated_at", cutoff).limit(200);
+    const ids = (old ?? []).map((o) => o.id);
+    if (!ids.length) return { removed: 0 };
+    const { data: recs } = await supabaseAdmin.from("payment_receipts").select("file_path").in("order_id", ids);
+    if (recs?.length) await supabaseAdmin.storage.from("receipts").remove(recs.map((r) => r.file_path));
+    await supabaseAdmin.from("payment_receipts").delete().in("order_id", ids);
+    await supabaseAdmin.from("order_items").delete().in("order_id", ids);
+    await supabaseAdmin.from("orders").delete().in("id", ids);
+    return { removed: ids.length };
   });
