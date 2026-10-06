@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import {
-  BarChart3, Image, Landmark, Loader2, LogOut, MessageSquareQuote, Receipt, Settings, ShoppingCart, Tags, UtensilsCrossed, Menu as MenuIcon, X, Users, History,
+  BarChart3, Image, Landmark, Loader2, LogOut, MessageSquareQuote, Receipt, Settings, ShoppingCart, Tags, UtensilsCrossed, Menu as MenuIcon, X, Users, History, ChefHat, Percent,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -22,6 +22,9 @@ import { AdminReviews } from "@/components/admin/Reviews";
 import { AdminSettings } from "@/components/admin/SettingsForm";
 import { AdminStaff } from "@/components/admin/Staff";
 import { AdminLogs } from "@/components/admin/Logs";
+import { AdminKitchen } from "@/components/admin/Kitchen";
+import { AdminDiscounts } from "@/components/admin/Discounts";
+
 
 export const Route = createFileRoute("/admin")({
   ssr: false,
@@ -42,13 +45,17 @@ const TABS = [
   { id: "orders", label: "الطلبات", icon: ShoppingCart, perm: "orders" },
   { id: "receipts", label: "الإيصالات والمدفوعات", icon: Receipt, perm: "payments" },
   { id: "products", label: "المنتجات", icon: UtensilsCrossed, perm: "products" },
+  { id: "kitchen", label: "المطبخ", icon: ChefHat, perm: "kitchen" },
   { id: "categories", label: "التصنيفات", icon: Tags, perm: "products" },
+  { id: "discounts", label: "الخصومات والكوبونات", icon: Percent, perm: "discounts" },
   { id: "banks", label: "الحسابات البنكية", icon: Landmark, perm: "banks" },
   { id: "gallery", label: "معرض الصور", icon: Image, perm: "content" },
   { id: "reviews", label: "التقييمات", icon: MessageSquareQuote, perm: "content" },
   { id: "settings", label: "معلومات الكافيه والإعدادات", icon: Settings, perm: "settings" },
   { id: "staff", label: "الموظفون والصلاحيات", icon: Users, perm: "staff" },
   { id: "logs", label: "سجل النشاط", icon: History, perm: "logs" },
+] as const;
+
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
 
@@ -211,6 +218,11 @@ function Dashboard({ email, userId, perms }: { email: string; userId: string; pe
         {tab === "orders" && <AdminOrders canDelete={can("orders")} />}
         {tab === "receipts" && <AdminReceipts />}
         {tab === "products" && <AdminProducts />}
+        {tab === "products" && <AdminProducts />}
+        {tab === "kitchen" && <AdminKitchen />}
+        {tab === "categories" && <AdminCategories />}
+        {tab === "discounts" && <AdminDiscounts />}
+
         {tab === "categories" && <AdminCategories />}
         {tab === "banks" && <AdminBanks />}
         {tab === "gallery" && <AdminGallery />}
