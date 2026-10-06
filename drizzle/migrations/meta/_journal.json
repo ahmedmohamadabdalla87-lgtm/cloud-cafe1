@@ -22,6 +22,13 @@
       "when": 1791106980147,
       "tag": "0002_staff_options_activity",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1791245070339,
+      "tag": "0003_kitchen_coupons_tables_logo",
+      "breakpoints": true
     }
   ]
 }

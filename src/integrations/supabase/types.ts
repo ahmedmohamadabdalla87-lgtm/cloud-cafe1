@@ -97,6 +97,7 @@ export type Database = {
           hero_title: string
           id: number
           instagram: string
+          logo_url: string | null
           maps_url: string
           name: string
           name_ar: string
@@ -119,6 +120,7 @@ export type Database = {
           hero_title?: string
           id?: number
           instagram?: string
+          logo_url?: string | null
           maps_url?: string
           name?: string
           name_ar?: string
@@ -141,6 +143,7 @@ export type Database = {
           hero_title?: string
           id?: number
           instagram?: string
+          logo_url?: string | null
           maps_url?: string
           name?: string
           name_ar?: string
@@ -276,14 +279,18 @@ export type Database = {
           created_at: string
           customer_name: string
           delivery_notes: string | null
+          discount: number
           id: string
           notes: string | null
           order_number: string
           order_type: Database["public"]["Enums"]["order_type"]
           payment_status: Database["public"]["Enums"]["payment_status"]
           phone: string
+          promo_code: string | null
           rejection_reason: string | null
           status: Database["public"]["Enums"]["order_status"]
+          subtotal: number | null
+          table_number: string | null
           total: number
           updated_at: string
         }
@@ -292,14 +299,18 @@ export type Database = {
           created_at?: string
           customer_name: string
           delivery_notes?: string | null
+          discount?: number
           id?: string
           notes?: string | null
           order_number?: string
           order_type: Database["public"]["Enums"]["order_type"]
           payment_status?: Database["public"]["Enums"]["payment_status"]
           phone: string
+          promo_code?: string | null
           rejection_reason?: string | null
           status?: Database["public"]["Enums"]["order_status"]
+          subtotal?: number | null
+          table_number?: string | null
           total?: number
           updated_at?: string
         }
@@ -308,14 +319,18 @@ export type Database = {
           created_at?: string
           customer_name?: string
           delivery_notes?: string | null
+          discount?: number
           id?: string
           notes?: string | null
           order_number?: string
           order_type?: Database["public"]["Enums"]["order_type"]
           payment_status?: Database["public"]["Enums"]["payment_status"]
           phone?: string
+          promo_code?: string | null
           rejection_reason?: string | null
           status?: Database["public"]["Enums"]["order_status"]
+          subtotal?: number | null
+          table_number?: string | null
           total?: number
           updated_at?: string
         }
@@ -474,6 +489,42 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      promo_codes: {
+        Row: {
+          code: string
+          created_at: string
+          expires_at: string | null
+          id: string
+          is_active: boolean
+          kind: string
+          max_uses: number | null
+          uses: number
+          value: number
+        }
+        Insert: {
+          code: string
+          created_at?: string
+          expires_at?: string | null
+          id?: string
+          is_active?: boolean
+          kind?: string
+          max_uses?: number | null
+          uses?: number
+          value: number
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          expires_at?: string | null
+          id?: string
+          is_active?: boolean
+          kind?: string
+          max_uses?: number | null
+          uses?: number
+          value?: number
+        }
+        Relationships: []
       }
       reviews: {
         Row: {
