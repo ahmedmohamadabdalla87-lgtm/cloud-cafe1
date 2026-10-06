@@ -56,7 +56,6 @@ const TABS = [
   { id: "logs", label: "سجل النشاط", icon: History, perm: "logs" },
 ] as const;
 
-] as const;
 type Tab = (typeof TABS)[number]["id"];
 
 function AdminPage() {
@@ -217,12 +216,7 @@ function Dashboard({ email, userId, perms }: { email: string; userId: string; pe
         {tab === "overview" && <AdminOverview onGo={(t) => allowed.some((a) => a.id === t) && setTab(t as Tab)} canOrders={can("orders") || can("payments")} />}
         {tab === "orders" && <AdminOrders canDelete={can("orders")} />}
         {tab === "receipts" && <AdminReceipts />}
-        {tab === "products" && <AdminProducts />}
-        {tab === "products" && <AdminProducts />}
-        {tab === "kitchen" && <AdminKitchen />}
-        {tab === "categories" && <AdminCategories />}
-        {tab === "discounts" && <AdminDiscounts />}
-
+        {tab === "products" && <AdminProducts />}     
         {tab === "categories" && <AdminCategories />}
         {tab === "banks" && <AdminBanks />}
         {tab === "gallery" && <AdminGallery />}
