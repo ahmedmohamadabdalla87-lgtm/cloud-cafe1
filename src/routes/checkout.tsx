@@ -127,9 +127,23 @@ function Checkout() {
               </li>
             ))}
           </ul>
-          <div className="mt-4 flex justify-between border-t border-border pt-4 text-lg font-bold text-deep">
-            <span>الإجمالي</span><span>{formatPrice(total, s.currency)}</span>
+                    <div className="mt-4 space-y-2 border-t border-border pt-4 text-sm">
+            <div className="flex justify-between text-muted-foreground">
+              <span>المجموع الفرعي</span>
+              <span>{formatPrice(subtotal, s.currency)}</span>
+            </div>
+            {discount > 0 && (
+              <div className="flex justify-between font-semibold text-emerald-600">
+                <span>الخصم {promo?.code ? `(${promo.code})` : ""}</span>
+                <span>- {formatPrice(discount, s.currency)}</span>
+              </div>
+            )}
+            <div className="flex justify-between border-t border-border pt-2 text-lg font-bold text-deep">
+              <span>الإجمالي</span>
+              <span>{formatPrice(total, s.currency)}</span>
+            </div>
           </div>
+
         </aside>
       </section>
     </>
