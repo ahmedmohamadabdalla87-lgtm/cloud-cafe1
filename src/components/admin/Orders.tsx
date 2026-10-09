@@ -98,6 +98,24 @@ export function AdminOrders({ canDelete = false }: { canDelete?: boolean }) {
                       <li key={i} className="flex justify-between"><span>{it.product_name}{it.option_name ? ` (${it.option_name})` : ""} × {it.quantity}</span><span>{formatPrice(Number(it.unit_price) * it.quantity)}</span></li>
                     ))}
                   </ul>
+
+                  {Number(o.discount ?? 0) > 0 && (
+                    <div className="space-y-1 rounded-xl bg-emerald-500/10 p-3 text-xs text-emerald-800 dark:text-emerald-300">
+                      <div className="flex justify-between">
+                        <span>المجموع الفرعي:</span>
+                        <span>{formatPrice(Number(o.subtotal ?? o.total))}</span>
+                      </div>
+                      <div className="flex justify-between font-semibold">
+                        <span>الخصم {o.promo_code ? `(${o.promo_code})` : ""}:</span>
+                        <span>- {formatPrice(Number(o.discount))}</span>
+                      </div>
+                      <div className="flex justify-between border-t border-emerald-500/20 pt-1 font-bold">
+                        <span>الإجمالي بعد الخصم:</span>
+                        <span>{formatPrice(Number(o.total))}</span>
+                      </div>
+                    </div>
+                  )}
+
                   {o.address && <p className="text-sm"><b>العنوان:</b> {o.address} {o.delivery_notes && `— ${o.delivery_notes}`}</p>}
                   {o.notes && <p className="text-sm"><b>ملاحظات:</b> {o.notes}</p>}
                   {o.rejection_reason && <p className="text-sm text-destructive"><b>سبب رفض الإيصال:</b> {o.rejection_reason}</p>}
