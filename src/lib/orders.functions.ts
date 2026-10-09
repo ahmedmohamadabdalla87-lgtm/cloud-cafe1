@@ -21,7 +21,7 @@ export const createOrder = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    // Basic rate limit: max 5 orders per phone in 10 minutes
+    // حد أقصى للطلبات من نفس الرقم: 5 طلبات في 10 دقائق
     const since = new Date(Date.now() - 10 * 60_000).toISOString();
     const { count } = await supabaseAdmin
       .from("orders")
@@ -63,29 +63,38 @@ export const createOrder = createServerFn({ method: "POST" })
     // المجموع الفرعي قبل الخصم
     const subtotal = lines.reduce((s, l) => s + l.unit_price * l.quantity, 0);
 
-    // التحقق من كود الخصم في السيرفر
+    // التحقق من كود الخصم
     let discountAmount = 0;
+    let verifiedPromoCode: string | null = null;
     let promoIdToIncrement: string | null = null;
 
     if (data.promo_code) {
-      const { data: promoData } = await supabaseAdmin
+      const { data: promoData, error: promoErr } = await supabaseAdmin
         .from("promo_codes")
         .select("*")
         .eq("code", data.promo_code)
         .eq("is_active", true)
         .maybeSingle();
 
-      if (
-        promoData &&
-        (!promoData.expires_at || new Date(promoData.expires_at) >= new Date()) &&
-        (!promoData.max_uses || promoData.uses < promoData.max_uses)
-      ) {
-        discountAmount =
-          promoData.kind === "percent"
-            ? Math.round((subtotal * Number(promoData.value)) / 100)
-            : Math.min(Number(promoData.value), subtotal);
-        promoIdToIncrement = promoData.id;
+      if (promoErr || !promoData) {
+        return { ok: false as const, error: "كود الخصم غير صحيح أو غير مفعّل" };
       }
+
+      if (promoData.expires_at && new Date(promoData.expires_at) < new Date()) {
+        return { ok: false as const, error: "كود الخصم منتهي الصلاحية" };
+      }
+
+      if (promoData.max_uses && promoData.uses >= promoData.max_uses) {
+        return { ok: false as const, error: "تم استنفاد الحد الأقصى لاستخدام كود الخصم" };
+      }
+
+      discountAmount =
+        promoData.kind === "percent"
+          ? Math.round((subtotal * Number(promoData.value)) / 100)
+          : Math.min(Number(promoData.value), subtotal);
+
+      verifiedPromoCode = promoData.code;
+      promoIdToIncrement = promoData.id;
     }
 
     const finalTotal = Math.max(0, subtotal - discountAmount);
@@ -97,33 +106,50 @@ export const createOrder = createServerFn({ method: "POST" })
         phone: data.phone,
         order_type: data.order_type,
         notes: data.notes || null,
-        discount: discountAmount,
-        total: finalTotal,
+        subtotal: subtotal,               // حفظ المجموع الفرعي
+        promo_code: verifiedPromoCode,    // حفظ اسم الكود المطبق
+        discount: discountAmount,         // حفظ قيمة الخصم
+        total: finalTotal,                // حفظ الإجمالي الصافي
       })
-      .select("id,order_number,total")
+      .select("id,order_number,total,discount")
       .single();
+
     if (error || !order) {
       console.error(error);
       return { ok: false as const, error: "تعذر إنشاء الطلب" };
     }
+
     const { error: iErr } = await supabaseAdmin
       .from("order_items")
       .insert(lines.map((l) => ({ ...l, order_id: order.id })));
+
     if (iErr) {
       console.error(iErr);
       await supabaseAdmin.from("orders").delete().eq("id", order.id);
       return { ok: false as const, error: "تعذر إنشاء الطلب" };
     }
 
-    // زيادة عداد استخدام الكوبون بعد نجاح الطلب
+    // زيادة عداد الاستخدام للكوبون بعد اكتمال إنشاء الطلب
     if (promoIdToIncrement) {
-      const { data: p } = await supabaseAdmin.from("promo_codes").select("uses").eq("id", promoIdToIncrement).single();
+      const { data: p } = await supabaseAdmin
+        .from("promo_codes")
+        .select("uses")
+        .eq("id", promoIdToIncrement)
+        .single();
       if (p) {
-        await supabaseAdmin.from("promo_codes").update({ uses: p.uses + 1 }).eq("id", promoIdToIncrement);
+        await supabaseAdmin
+          .from("promo_codes")
+          .update({ uses: p.uses + 1 })
+          .eq("id", promoIdToIncrement);
       }
     }
 
-    return { ok: true as const, order_number: order.order_number, total: Number(order.total) };
+    return {
+      ok: true as const,
+      order_number: order.order_number,
+      total: Number(order.total),
+      discount: Number(order.discount),
+    };
   });
 
 const trackSchema = z.object({
@@ -138,18 +164,30 @@ export const trackOrder = createServerFn({ method: "POST" })
     const { data: order } = await supabaseAdmin
       .from("orders")
       .select(
-        "id,order_number,customer_name,phone,order_type,total,discount,status,payment_status,rejection_reason,created_at",
+        "id,order_number,customer_name,phone,order_type,subtotal,promo_code,discount,total,status,payment_status,rejection_reason,created_at",
       )
       .eq("order_number", data.order_number)
       .maybeSingle();
+
     const norm = (s: string) => s.replace(/[^\d]/g, "").slice(-9);
     if (!order || norm(order.phone) !== norm(data.phone)) return { ok: false as const };
+
     const { data: items } = await supabaseAdmin
       .from("order_items")
       .select("product_name,option_name,unit_price,quantity")
       .eq("order_id", order.id);
+
     const { id: _id, phone: _p, ...safe } = order;
-    return { ok: true as const, order: { ...safe, total: Number(safe.total) }, items: items ?? [] };
+    return {
+      ok: true as const,
+      order: {
+        ...safe,
+        total: Number(safe.total),
+        discount: Number(safe.discount ?? 0),
+        subtotal: safe.subtotal ? Number(safe.subtotal) : Number(safe.total),
+      },
+      items: items ?? [],
+    };
   });
 
 const ALLOWED = ["image/jpeg", "image/png", "application/pdf"];
