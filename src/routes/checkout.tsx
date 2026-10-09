@@ -28,7 +28,7 @@ export const Route = createFileRoute("/checkout")({
 });
 
 function Checkout() {
-  const { items, total, clear } = useCart();
+ const { items, subtotal, discount, total, promo, clear } = useCart();
   const { data: s = DEFAULT_SETTINGS } = useQuery(settingsQuery);
   const create = useServerFn(createOrder);
   const navigate = useNavigate();
