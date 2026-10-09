@@ -60,14 +60,16 @@ function Checkout() {
     setBusy(true);
     try {
       const res = await create({
-        data: {
-          customer_name: v("name"),
-          phone: v("phone"),
-          order_type: type as "dine_in" | "takeaway",
-          notes: v("notes"),
-          items: items.map((i) => ({ productId: i.productId, optionId: i.optionId ?? null, quantity: i.quantity })),
-        },
-      });
+  data: {
+    customer_name: v("name"),
+    phone: v("phone"),
+    order_type: type as "dine_in" | "takeaway",
+    notes: v("notes"),
+    promo_code: promo?.code ?? null, // <--- أضف هذا السطر
+    items: items.map((i) => ({ productId: i.productId, optionId: i.optionId ?? null, quantity: i.quantity })),
+  },
+});
+
       if (!res.ok) {
         toast.error(res.error);
         return;
