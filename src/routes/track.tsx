@@ -21,6 +21,7 @@ export const Route = createFileRoute("/track")({
       { name: "description", content: "تحقق من حالة طلبك في كلاود كافيه برقم الطلب ورقم الهاتف." },
       { property: "og:title", content: "تتبع الطلب | Cloud Café" },
       { property: "og:description", content: "تابع حالة طلبك خطوة بخطوة." },
+      { name: "robots", content: "noindex" },
     ],
   }),
   component: Track,
@@ -107,6 +108,7 @@ function Track() {
               <p><span className="text-muted-foreground">نوع الطلب: </span>{ORDER_TYPE_LABELS[o.order_type]}</p>
               <p><span className="text-muted-foreground">التاريخ: </span>{new Date(o.created_at).toLocaleString("ar-EG")}</p>
             </div>
+
             <ul className="divide-y divide-border rounded-2xl border border-border">
               {res!.items.map((it, i) => (
                 <li key={i} className="flex justify-between gap-3 px-4 py-3 text-sm">
@@ -114,7 +116,20 @@ function Track() {
                   <span>{formatPrice(Number(it.unit_price) * it.quantity, s.currency)}</span>
                 </li>
               ))}
-              <li className="flex justify-between px-4 py-3 font-bold text-deep"><span>الإجمالي</span><span>{formatPrice(o.total, s.currency)}</span></li>
+              <li className="flex justify-between px-4 py-2.5 text-sm text-muted-foreground">
+                <span>المجموع الفرعي</span>
+                <span>{formatPrice(o.subtotal, s.currency)}</span>
+              </li>
+              {o.discount > 0 && (
+                <li className="flex justify-between px-4 py-2.5 text-sm font-semibold text-emerald-600">
+                  <span>الخصم {o.promo_code ? `(${o.promo_code})` : ""}</span>
+                  <span>- {formatPrice(o.discount, s.currency)}</span>
+                </li>
+              )}
+              <li className="flex justify-between border-t border-border px-4 py-3 font-bold text-deep">
+                <span>الإجمالي</span>
+                <span>{formatPrice(o.total, s.currency)}</span>
+              </li>
             </ul>
           </div>
         ) : (
