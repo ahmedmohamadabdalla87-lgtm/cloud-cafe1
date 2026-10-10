@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect } from "react";
-import { Loader2, MessageCircle, Volume2 } from "lucide-react";
+import { Loader2, MessageCircle, Volume2, Printer } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { StatusBadge } from "@/components/site/ui";
@@ -12,6 +12,7 @@ import {
   whatsappLink,
   type OrderStatus,
 } from "@/lib/site";
+import { printOrder, type PrintOrder } from "@/lib/print";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -21,7 +22,6 @@ import { ConfirmDelete } from "./ConfirmDelete";
 import { useServerFn } from "@tanstack/react-start";
 import { deleteOrder } from "@/lib/staff.functions";
 
-// نغمة تنبيه بسيطة للطلب الجديد باستخدام Web Audio API
 function playOrderAlertSound() {
   try {
     const AudioContextClass = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -31,8 +31,8 @@ function playOrderAlertSound() {
     const gain = ctx.createGain();
 
     osc.type = "sine";
-    osc.frequency.setValueAtTime(587.33, ctx.currentTime); // D5
-    osc.frequency.setValueAtTime(880, ctx.currentTime + 0.15); // A5
+    osc.frequency.setValueAtTime(587.33, ctx.currentTime);
+    osc.frequency.setValueAtTime(880, ctx.currentTime + 0.15);
 
     gain.gain.setValueAtTime(0.25, ctx.currentTime);
     gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.45);
@@ -42,12 +42,9 @@ function playOrderAlertSound() {
 
     osc.start();
     osc.stop(ctx.currentTime + 0.45);
-  } catch {
-    // تجاهل في حال كان المتصفح يقيد تشغيل الصوت قبل التفاعل
-  }
+  } catch {}
 }
 
-// إنشاء نص رسالة الواتساب المجهزة بناءً على حالة الطلب
 function buildWhatsAppMessage(order: { order_number: string; customer_name: string; status: OrderStatus }) {
   const statusLabel = ORDER_STATUS_LABELS[order.status] ?? order.status;
   return `مرحباً ${order.customer_name}،\nبخصوص طلبك رقم #${order.order_number} في كلاود كافيه:\nحالة الطلب حالياً: *${statusLabel}*.\nشكراً لاختيارك كلاود كافيه! ☕`;
@@ -86,7 +83,6 @@ export function AdminOrders({ canDelete = false }: { canDelete?: boolean }) {
     refetchInterval: 20_000,
   });
 
-  // الاستماع للطلبات الجديدة في الوقت الفعلي وتشغيل التنبيه
   useEffect(() => {
     const channel = supabase
       .channel("admin-new-orders-alert")
@@ -185,7 +181,7 @@ export function AdminOrders({ canDelete = false }: { canDelete?: boolean }) {
                     {o.phone}
                   </span>
                   <span className="text-muted-foreground">
-                    · {ORDER_TYPE_LABELS[o.order_type]} · {new Date(o.created_at).toLocaleString("ar-EG")}
+                    · {ORDER_TYPE_LABELS[o.order_type]} {o.table_number ? `(طاولة ${o.table_number})` : ""} · {new Date(o.created_at).toLocaleString("ar-EG")}
                   </span>
                 </span>
                 <span className="flex flex-wrap items-center gap-2">
@@ -241,6 +237,11 @@ export function AdminOrders({ canDelete = false }: { canDelete?: boolean }) {
                       <b>العنوان:</b> {o.address} {o.delivery_notes && `— ${o.delivery_notes}`}
                     </p>
                   )}
+                  {o.table_number && (
+                    <p className="text-sm">
+                      <b>رقم الطاولة:</b> {o.table_number}
+                    </p>
+                  )}
                   {o.notes && (
                     <p className="text-sm">
                       <b>ملاحظات:</b> {o.notes}
@@ -256,7 +257,7 @@ export function AdminOrders({ canDelete = false }: { canDelete?: boolean }) {
                     <div className="flex items-center gap-2">
                       <span className="text-sm font-semibold">تحديث الحالة:</span>
                       <Select value={o.status} onValueChange={(v) => setStatus(o.id, v as OrderStatus)}>
-                        <SelectTrigger className="w-52">
+                        <SelectTrigger className="w-48">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -269,6 +270,18 @@ export function AdminOrders({ canDelete = false }: { canDelete?: boolean }) {
                       </Select>
                     </div>
 
+                    {/* زر طباعة الفاتورة الحرارية */}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => printOrder(o as unknown as PrintOrder, "customer")}
+                      className="gap-1.5"
+                    >
+                      <Printer className="h-4 w-4" />
+                      طباعة الفاتورة
+                    </Button>
+
                     {/* زر إشعار العميل عبر واتساب */}
                     {o.phone && (
                       <a
@@ -278,7 +291,7 @@ export function AdminOrders({ canDelete = false }: { canDelete?: boolean }) {
                         className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-700"
                       >
                         <MessageCircle className="h-4 w-4" />
-                        إشعار العميل عبر واتساب
+                        إشعار عبر واتساب
                       </a>
                     )}
 
