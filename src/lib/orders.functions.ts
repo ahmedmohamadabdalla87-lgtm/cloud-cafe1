@@ -106,13 +106,14 @@ export const createOrder = createServerFn({ method: "POST" })
         customer_name: data.customer_name,
         phone: data.phone,
         order_type: data.order_type,
+        table_number: data.table_number || null, // حفظ رقم الطاولة
         notes: data.notes || null,
-        subtotal: subtotal,               // حفظ المجموع الفرعي
-        promo_code: verifiedPromoCode,    // حفظ اسم الكود المطبق
-        discount: discountAmount,         // حفظ قيمة الخصم
-        total: finalTotal,                // حفظ الإجمالي الصافي
+        subtotal: subtotal,                      // حفظ المجموع الفرعي
+        promo_code: verifiedPromoCode,           // حفظ اسم الكود المطبق
+        discount: discountAmount,                // حفظ قيمة الخصم
+        total: finalTotal,                       // حفظ الإجمالي الصافي
       })
-      .select("id,order_number,total,discount")
+      .select("id,order_number,total,discount,table_number")
       .single();
 
     if (error || !order) {
@@ -165,7 +166,7 @@ export const trackOrder = createServerFn({ method: "POST" })
     const { data: order } = await supabaseAdmin
       .from("orders")
       .select(
-        "id,order_number,customer_name,phone,order_type,subtotal,promo_code,discount,total,status,payment_status,rejection_reason,created_at",
+        "id,order_number,customer_name,phone,order_type,table_number,subtotal,promo_code,discount,total,status,payment_status,rejection_reason,created_at",
       )
       .eq("order_number", data.order_number)
       .maybeSingle();
