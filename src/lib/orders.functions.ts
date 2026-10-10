@@ -9,6 +9,7 @@ const createOrderSchema = z
     phone: z.string().trim().regex(phoneRe),
     order_type: z.enum(["dine_in", "takeaway"]),
     notes: z.string().trim().max(500).optional().default(""),
+    table_number: z.string().trim().max(20).nullable().optional(),
     promo_code: z.string().trim().toUpperCase().nullable().optional(),
     items: z
       .array(z.object({ productId: z.string().uuid(), optionId: z.string().uuid().nullable().optional(), quantity: z.number().int().min(1).max(50) }))
