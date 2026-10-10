@@ -1,34 +1,77 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
-import { Loader2 } from "lucide-react";
+import { useState, useEffect } from "react";
+import { Loader2, MessageCircle, Volume2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { StatusBadge } from "@/components/site/ui";
 import {
-  formatPrice, ORDER_STATUS_LABELS, ORDER_TYPE_LABELS, PAYMENT_STATUS_LABELS, type OrderStatus,
+  formatPrice,
+  ORDER_STATUS_LABELS,
+  ORDER_TYPE_LABELS,
+  PAYMENT_STATUS_LABELS,
+  whatsappLink,
+  type OrderStatus,
 } from "@/lib/site";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import { AdminCard } from "./shared";
 import { ReceiptList } from "./Receipts";
 import { ConfirmDelete } from "./ConfirmDelete";
 import { useServerFn } from "@tanstack/react-start";
 import { deleteOrder } from "@/lib/staff.functions";
 
+// نغمة تنبيه بسيطة للطلب الجديد باستخدام Web Audio API
+function playOrderAlertSound() {
+  try {
+    const AudioContextClass = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AudioContextClass) return;
+    const ctx = new AudioContextClass();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(587.33, ctx.currentTime); // D5
+    osc.frequency.setValueAtTime(880, ctx.currentTime + 0.15); // A5
+
+    gain.gain.setValueAtTime(0.25, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.45);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+
+    osc.start();
+    osc.stop(ctx.currentTime + 0.45);
+  } catch {
+    // تجاهل في حال كان المتصفح يقيد تشغيل الصوت قبل التفاعل
+  }
+}
+
+// إنشاء نص رسالة الواتساب المجهزة بناءً على حالة الطلب
+function buildWhatsAppMessage(order: { order_number: string; customer_name: string; status: OrderStatus }) {
+  const statusLabel = ORDER_STATUS_LABELS[order.status] ?? order.status;
+  return `مرحباً ${order.customer_name}،\nبخصوص طلبك رقم #${order.order_number} في كلاود كافيه:\nحالة الطلب حالياً: *${statusLabel}*.\nشكراً لاختيارك كلاود كافيه! ☕`;
+}
+
 export function AdminOrders({ canDelete = false }: { canDelete?: boolean }) {
   const qc = useQueryClient();
   const del = useServerFn(deleteOrder);
+
   async function remove(id: string) {
     try {
       const r = await del({ data: { id } });
       if (!r.ok) return toast.error(r.error);
       toast.success("تم حذف الطلب");
       qc.invalidateQueries({ queryKey: ["admin"] });
-    } catch { toast.error("تعذر حذف الطلب"); }
+    } catch {
+      toast.error("تعذر حذف الطلب");
+    }
   }
+
   const [filter, setFilter] = useState<string>("all");
   const [q, setQ] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
+
   const { data = [], isLoading } = useQuery({
     queryKey: ["admin", "orders"],
     queryFn: async () => {
@@ -43,6 +86,30 @@ export function AdminOrders({ canDelete = false }: { canDelete?: boolean }) {
     refetchInterval: 20_000,
   });
 
+  // الاستماع للطلبات الجديدة في الوقت الفعلي وتشغيل التنبيه
+  useEffect(() => {
+    const channel = supabase
+      .channel("admin-new-orders-alert")
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "orders" },
+        (payload) => {
+          playOrderAlertSound();
+          const newOrder = payload.new as { order_number?: string; customer_name?: string };
+          toast.success(
+            `🔔 طلب جديد وصل: #${newOrder.order_number ?? ""} (${newOrder.customer_name ?? ""})`,
+            { duration: 8000 }
+          );
+          qc.invalidateQueries({ queryKey: ["admin", "orders"] });
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [qc]);
+
   async function setStatus(id: string, status: OrderStatus) {
     const { error } = await supabase.from("orders").update({ status }).eq("id", id);
     if (error) return toast.error("تعذر تحديث الحالة");
@@ -51,20 +118,47 @@ export function AdminOrders({ canDelete = false }: { canDelete?: boolean }) {
   }
 
   const list = data.filter(
-    (o) => (filter === "all" || o.status === filter) && (!q || o.order_number.includes(q.toUpperCase()) || o.phone.includes(q) || o.customer_name.includes(q)),
+    (o) =>
+      (filter === "all" || o.status === filter) &&
+      (!q ||
+        o.order_number.includes(q.toUpperCase()) ||
+        o.phone.includes(q) ||
+        o.customer_name.includes(q)),
   );
 
   return (
     <AdminCard
       title={`الطلبات (${list.length})`}
       action={
-        <div className="flex flex-wrap gap-2">
-          <Input placeholder="بحث برقم الطلب أو الهاتف أو الاسم" value={q} onChange={(e) => setQ(e.target.value)} className="w-64" />
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={playOrderAlertSound}
+            title="تجربة صوت التنبيه"
+            className="gap-1.5 text-xs"
+          >
+            <Volume2 className="h-3.5 w-3.5" />
+            تجربة الصوت
+          </Button>
+          <Input
+            placeholder="بحث برقم الطلب أو الهاتف أو الاسم"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            className="w-64"
+          />
           <Select value={filter} onValueChange={setFilter}>
-            <SelectTrigger className="w-48"><SelectValue /></SelectTrigger>
+            <SelectTrigger className="w-48">
+              <SelectValue />
+            </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">كل الحالات</SelectItem>
-              {Object.entries(ORDER_STATUS_LABELS).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}
+              {Object.entries(ORDER_STATUS_LABELS).map(([k, v]) => (
+                <SelectItem key={k} value={k}>
+                  {v}
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
         </div>
@@ -78,24 +172,50 @@ export function AdminOrders({ canDelete = false }: { canDelete?: boolean }) {
         <div className="space-y-3">
           {list.map((o) => (
             <div key={o.id} className="rounded-2xl border border-border">
-              <button onClick={() => setOpenId(openId === o.id ? null : o.id)} className="grid w-full gap-2 p-4 text-right sm:grid-cols-[140px_1fr_auto] sm:items-center">
-                <span dir="ltr" className="text-left font-latin font-semibold text-deep sm:text-right">{o.order_number}</span>
+              <button
+                onClick={() => setOpenId(openId === o.id ? null : o.id)}
+                className="grid w-full gap-2 p-4 text-right sm:grid-cols-[140px_1fr_auto] sm:items-center"
+              >
+                <span dir="ltr" className="text-left font-latin font-semibold text-deep sm:text-right">
+                  {o.order_number}
+                </span>
                 <span className="min-w-0 text-sm">
                   <span className="font-semibold">{o.customer_name}</span>
-                  <span className="mx-2 text-muted-foreground" dir="ltr">{o.phone}</span>
-                  <span className="text-muted-foreground">· {ORDER_TYPE_LABELS[o.order_type]} · {new Date(o.created_at).toLocaleString("ar-EG")}</span>
+                  <span className="mx-2 text-muted-foreground" dir="ltr">
+                    {o.phone}
+                  </span>
+                  <span className="text-muted-foreground">
+                    · {ORDER_TYPE_LABELS[o.order_type]} · {new Date(o.created_at).toLocaleString("ar-EG")}
+                  </span>
                 </span>
-                <span className="flex flex-wrap gap-2">
+                <span className="flex flex-wrap items-center gap-2">
                   <StatusBadge tone="info">{ORDER_STATUS_LABELS[o.status]}</StatusBadge>
-                  <StatusBadge tone={o.payment_status === "confirmed" ? "success" : o.payment_status === "rejected" ? "danger" : "warning"}>{PAYMENT_STATUS_LABELS[o.payment_status]}</StatusBadge>
+                  <StatusBadge
+                    tone={
+                      o.payment_status === "confirmed"
+                        ? "success"
+                        : o.payment_status === "rejected"
+                        ? "danger"
+                        : "warning"
+                    }
+                  >
+                    {PAYMENT_STATUS_LABELS[o.payment_status]}
+                  </StatusBadge>
                   <span className="font-bold text-coffee">{formatPrice(o.total)}</span>
                 </span>
               </button>
+
               {openId === o.id && (
                 <div className="space-y-4 border-t border-border p-4">
                   <ul className="space-y-1 text-sm">
                     {o.order_items.map((it, i) => (
-                      <li key={i} className="flex justify-between"><span>{it.product_name}{it.option_name ? ` (${it.option_name})` : ""} × {it.quantity}</span><span>{formatPrice(Number(it.unit_price) * it.quantity)}</span></li>
+                      <li key={i} className="flex justify-between">
+                        <span>
+                          {it.product_name}
+                          {it.option_name ? ` (${it.option_name})` : ""} × {it.quantity}
+                        </span>
+                        <span>{formatPrice(Number(it.unit_price) * it.quantity)}</span>
+                      </li>
                     ))}
                   </ul>
 
@@ -116,21 +236,59 @@ export function AdminOrders({ canDelete = false }: { canDelete?: boolean }) {
                     </div>
                   )}
 
-                  {o.address && <p className="text-sm"><b>العنوان:</b> {o.address} {o.delivery_notes && `— ${o.delivery_notes}`}</p>}
-                  {o.notes && <p className="text-sm"><b>ملاحظات:</b> {o.notes}</p>}
-                  {o.rejection_reason && <p className="text-sm text-destructive"><b>سبب رفض الإيصال:</b> {o.rejection_reason}</p>}
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-semibold">تحديث الحالة:</span>
-                    <Select value={o.status} onValueChange={(v) => setStatus(o.id, v as OrderStatus)}>
-                      <SelectTrigger className="w-56"><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        {Object.entries(ORDER_STATUS_LABELS).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}
-                      </SelectContent>
-                    </Select>
+                  {o.address && (
+                    <p className="text-sm">
+                      <b>العنوان:</b> {o.address} {o.delivery_notes && `— ${o.delivery_notes}`}
+                    </p>
+                  )}
+                  {o.notes && (
+                    <p className="text-sm">
+                      <b>ملاحظات:</b> {o.notes}
+                    </p>
+                  )}
+                  {o.rejection_reason && (
+                    <p className="text-sm text-destructive">
+                      <b>سبب رفض الإيصال:</b> {o.rejection_reason}
+                    </p>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-3 pt-2">
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-semibold">تحديث الحالة:</span>
+                      <Select value={o.status} onValueChange={(v) => setStatus(o.id, v as OrderStatus)}>
+                        <SelectTrigger className="w-52">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {Object.entries(ORDER_STATUS_LABELS).map(([k, v]) => (
+                            <SelectItem key={k} value={k}>
+                              {v}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    {/* زر إشعار العميل عبر واتساب */}
+                    {o.phone && (
+                      <a
+                        href={whatsappLink(o.phone, buildWhatsAppMessage(o))}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-700"
+                      >
+                        <MessageCircle className="h-4 w-4" />
+                        إشعار العميل عبر واتساب
+                      </a>
+                    )}
+
                     {canDelete && (o.status === "completed" || o.status === "cancelled") && (
-                      <span className="flex items-center text-sm text-destructive">حذف الطلب <ConfirmDelete label="حذف الطلب" onConfirm={() => remove(o.id)} /></span>
+                      <span className="flex items-center text-sm text-destructive">
+                        حذف الطلب <ConfirmDelete label="حذف الطلب" onConfirm={() => remove(o.id)} />
+                      </span>
                     )}
                   </div>
+
                   <ReceiptList orderId={o.id} />
                 </div>
               )}
