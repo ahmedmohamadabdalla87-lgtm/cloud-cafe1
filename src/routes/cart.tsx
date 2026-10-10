@@ -32,6 +32,16 @@ function CartPage() {
   async function checkCode() {
     const c = code.trim().toUpperCase();
     if (!c) return;
+
+    // فحص ذاكرة الجهاز لمنع تكرار استخدام الكوبون
+    try {
+      const usedPromos: string[] = JSON.parse(localStorage.getItem("cloud-used-promos") || "[]");
+      if (usedPromos.includes(c)) {
+        toast.error("لقد تم استخدام كود الخصم هذا مسبقاً على هذا الجهاز");
+        return;
+      }
+    } catch {}
+
     setChecking(true);
     try {
       const { data, error } = await supabase
