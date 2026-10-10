@@ -1,8 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Loader2, Search } from "lucide-react";
-import { useState } from "react";
+import { Loader2, Search, MessageCircle, Bell } from "lucide-react";
+import { useState, useEffect } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,7 +10,14 @@ import { Label } from "@/components/ui/label";
 import { PageHero, StatusBadge } from "@/components/site/ui";
 import { trackOrder } from "@/lib/orders.functions";
 import {
-  DEFAULT_SETTINGS, formatPrice, ORDER_STATUS_LABELS, ORDER_TYPE_LABELS, PAYMENT_STATUS_LABELS, settingsQuery, type OrderStatus,
+  DEFAULT_SETTINGS,
+  formatPrice,
+  ORDER_STATUS_LABELS,
+  ORDER_TYPE_LABELS,
+  PAYMENT_STATUS_LABELS,
+  settingsQuery,
+  whatsappLink,
+  type OrderStatus,
 } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
@@ -19,8 +26,6 @@ export const Route = createFileRoute("/track")({
     meta: [
       { title: "تتبع الطلب | Cloud Café" },
       { name: "description", content: "تحقق من حالة طلبك في كلاود كافيه برقم الطلب ورقم الهاتف." },
-      { property: "og:title", content: "تتبع الطلب | Cloud Café" },
-      { property: "og:description", content: "تابع حالة طلبك خطوة بخطوة." },
       { name: "robots", content: "noindex" },
     ],
   }),
@@ -36,34 +41,80 @@ function Track() {
   const [busy, setBusy] = useState(false);
   const [res, setRes] = useState<Result | null>(null);
 
+  async function fetchStatus(order_number: string, phone: string, quiet = false) {
+    if (!quiet) setBusy(true);
+    try {
+      const r = await track({ data: { order_number, phone } });
+      if (!r.ok) {
+        if (!quiet) {
+          setRes(null);
+          toast.error("رقم الطلب غير صحيح");
+        }
+        return;
+      }
+
+      // إذا أصبح الطلب جاهزاً لأول مرة، أطلق تنبيهاً
+      if (r.order.status === "ready" && res?.order?.status !== "ready") {
+        if ("Notification" in window && Notification.permission === "granted") {
+          new Notification("طلبك جاهز! ☕", {
+            body: `طلبك رقم #${r.order.order_number} في كلاود كافيه أصبح جاهزاً للاستلام الآن!`,
+          });
+        }
+        toast.success("طلبك أصبح جاهزاً للاستلام الآن! صحة وعافية ☕");
+      }
+
+      setRes(r);
+    } catch {
+      if (!quiet) toast.error("رقم الطلب غير صحيح");
+    } finally {
+      if (!quiet) setBusy(false);
+    }
+  }
+
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     const order_number = String(f.get("order_number")).trim();
     const phone = String(f.get("phone")).trim();
     if (!/^CLD-\d+$/i.test(order_number)) return toast.error("رقم الطلب غير صحيح");
-    setBusy(true);
-    try {
-      const r = await track({ data: { order_number, phone } });
-      if (!r.ok) { setRes(null); toast.error("رقم الطلب غير صحيح"); return; }
-      setRes(r);
-    } catch {
-      toast.error("رقم الطلب غير صحيح");
-    } finally {
-      setBusy(false);
+    await fetchStatus(order_number, phone);
+
+    // طلب إذن إشعارات المتصفح
+    if ("Notification" in window && Notification.permission === "default") {
+      Notification.requestPermission();
     }
   }
 
+  // تحديث تلقائي للحالة كل 20 ثانية أثناء فتح الصفحة
+  useEffect(() => {
+    if (!res?.order) return;
+    const interval = setInterval(() => {
+      fetchStatus(res.order.order_number, res.order.phone, true);
+    }, 20_000);
+    return () => clearInterval(interval);
+  }, [res?.order?.order_number, res?.order?.phone]);
+
   const o = res?.order;
   const stepIdx = o ? STEPS.indexOf(o.status) : -1;
+
+  const cafePhone = s.whatsapp || s.phone || "0912620934";
+  const whatsappQuery = o
+    ? whatsappLink(cafePhone, `مرحباً، أستفسر بخصوص طلبي رقم #${o.order_number} باسم ${o.customer_name}.`)
+    : "";
 
   return (
     <>
       <PageHero title="تتبع طلبك">أدخل رقم الطلب ورقم الهاتف المستخدم عند الطلب.</PageHero>
       <section className="container-site grid gap-8 py-12 lg:grid-cols-[380px_1fr]">
         <form onSubmit={onSubmit} className="h-fit space-y-5 rounded-3xl border border-border bg-card p-6 shadow-soft">
-          <div className="space-y-2"><Label>رقم الطلب</Label><Input name="order_number" dir="ltr" className="h-12 font-latin" placeholder="CLD-...." required /></div>
-          <div className="space-y-2"><Label>رقم الهاتف</Label><Input name="phone" dir="ltr" inputMode="tel" className="h-12" required /></div>
+          <div className="space-y-2">
+            <Label>رقم الطلب</Label>
+            <Input name="order_number" dir="ltr" className="h-12 font-latin" placeholder="CLD-...." required />
+          </div>
+          <div className="space-y-2">
+            <Label>رقم الهاتف</Label>
+            <Input name="phone" dir="ltr" inputMode="tel" className="h-12" required />
+          </div>
           <Button type="submit" size="lg" className="w-full" disabled={busy}>
             {busy ? <Loader2 className="animate-spin" /> : <Search />} عرض حالة الطلب
           </Button>
@@ -74,11 +125,25 @@ function Track() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <p className="text-sm text-muted-foreground">طلب رقم</p>
-                <p dir="ltr" className="font-latin text-2xl font-semibold text-deep">{o.order_number}</p>
+                <p dir="ltr" className="font-latin text-2xl font-semibold text-deep">
+                  {o.order_number}
+                </p>
               </div>
               <div className="flex flex-wrap gap-2">
-                <StatusBadge tone={o.status === "cancelled" ? "danger" : o.status === "completed" ? "success" : "info"}>{ORDER_STATUS_LABELS[o.status]}</StatusBadge>
-                <StatusBadge tone={o.payment_status === "confirmed" ? "success" : o.payment_status === "rejected" ? "danger" : "warning"}>الدفع: {PAYMENT_STATUS_LABELS[o.payment_status]}</StatusBadge>
+                <StatusBadge tone={o.status === "cancelled" ? "danger" : o.status === "completed" ? "success" : "info"}>
+                  {ORDER_STATUS_LABELS[o.status]}
+                </StatusBadge>
+                <StatusBadge
+                  tone={
+                    o.payment_status === "confirmed"
+                      ? "success"
+                      : o.payment_status === "rejected"
+                      ? "danger"
+                      : "warning"
+                  }
+                >
+                  الدفع: {PAYMENT_STATUS_LABELS[o.payment_status]}
+                </StatusBadge>
               </div>
             </div>
 
@@ -87,32 +152,66 @@ function Track() {
                 {STEPS.map((st, i) => (
                   <li key={st} className="text-center">
                     <div className={cn("mx-auto h-2 rounded-full", i <= stepIdx ? "bg-sky" : "bg-muted")} />
-                    <p className={cn("mt-2 text-[11px] leading-tight", i <= stepIdx ? "font-semibold text-deep" : "text-muted-foreground")}>{ORDER_STATUS_LABELS[st]}</p>
+                    <p
+                      className={cn(
+                        "mt-2 text-[11px] leading-tight",
+                        i <= stepIdx ? "font-semibold text-deep" : "text-muted-foreground",
+                      )}
+                    >
+                      {ORDER_STATUS_LABELS[st]}
+                    </p>
                   </li>
                 ))}
               </ol>
             )}
 
+            {o.status === "ready" && (
+              <div className="flex items-center gap-3 rounded-2xl bg-emerald-500/10 p-4 text-emerald-800 dark:text-emerald-300">
+                <Bell className="h-6 w-6 shrink-0 animate-bounce text-emerald-600" />
+                <div>
+                  <p className="font-bold">طلبك جاهز للاستلام الآن!</p>
+                  <p className="text-xs">تفضل بالاستلام من الكاونتر، أو سيصلك طلبك إلى طاولتك مباشرة.</p>
+                </div>
+              </div>
+            )}
+
             {o.payment_status === "rejected" && (
               <div className="rounded-2xl bg-destructive/10 p-4 text-sm text-destructive">
                 تم رفض الإيصال{o.rejection_reason ? `: ${o.rejection_reason}` : ""}. يرجى رفع إيصال صحيح.
-                <Link to="/payment" search={{ order: o.order_number }} className="mr-2 font-semibold underline">رفع إيصال جديد</Link>
+                <Link to="/payment" search={{ order: o.order_number }} className="mr-2 font-semibold underline">
+                  رفع إيصال جديد
+                </Link>
               </div>
             )}
             {o.payment_status === "unpaid" && o.status !== "cancelled" && (
-              <Button asChild variant="coffee"><Link to="/payment" search={{ order: o.order_number }}>ادفع وارفع الإيصال</Link></Button>
+              <Button asChild variant="coffee">
+                <Link to="/payment" search={{ order: o.order_number }}>
+                  ادفع وارفع الإيصال
+                </Link>
+              </Button>
             )}
 
             <div className="grid gap-2 text-sm sm:grid-cols-2">
-              <p><span className="text-muted-foreground">الاسم: </span>{o.customer_name}</p>
-              <p><span className="text-muted-foreground">نوع الطلب: </span>{ORDER_TYPE_LABELS[o.order_type]}</p>
-              <p><span className="text-muted-foreground">التاريخ: </span>{new Date(o.created_at).toLocaleString("ar-EG")}</p>
+              <p>
+                <span className="text-muted-foreground">الاسم: </span>
+                {o.customer_name}
+              </p>
+              <p>
+                <span className="text-muted-foreground">نوع الطلب: </span>
+                {ORDER_TYPE_LABELS[o.order_type]}
+              </p>
+              <p>
+                <span className="text-muted-foreground">التاريخ: </span>
+                {new Date(o.created_at).toLocaleString("ar-EG")}
+              </p>
             </div>
 
             <ul className="divide-y divide-border rounded-2xl border border-border">
               {res!.items.map((it, i) => (
                 <li key={i} className="flex justify-between gap-3 px-4 py-3 text-sm">
-                  <span>{it.product_name} × {it.quantity}</span>
+                  <span>
+                    {it.product_name} × {it.quantity}
+                  </span>
                   <span>{formatPrice(Number(it.unit_price) * it.quantity, s.currency)}</span>
                 </li>
               ))}
@@ -131,6 +230,19 @@ function Track() {
                 <span>{formatPrice(o.total, s.currency)}</span>
               </li>
             </ul>
+
+            {/* زر التواصل عبر واتساب للاستفسار عن الطلب */}
+            <div className="pt-2">
+              <a
+                href={whatsappQuery}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700"
+              >
+                <MessageCircle className="h-5 w-5" />
+                تواصل معنا عبر واتساب بخصوص هذا الطلب
+              </a>
+            </div>
           </div>
         ) : (
           <div className="grid place-items-center rounded-3xl border border-dashed border-border bg-card/50 p-10 text-center text-muted-foreground">
