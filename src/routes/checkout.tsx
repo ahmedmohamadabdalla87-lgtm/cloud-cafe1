@@ -72,6 +72,17 @@ function Checkout() {
     setErrors(errs);
     if (Object.keys(errs).length) return;
 
+    // فحص إضافي قبل الإرسال للتأكد من عدم استخدام الكود على هذا الجهاز
+    if (promo?.code) {
+      try {
+        const usedPromos: string[] = JSON.parse(localStorage.getItem("cloud-used-promos") || "[]");
+        if (usedPromos.includes(promo.code)) {
+          toast.error("لقد تم استخدام كود الخصم هذا مسبقاً على هذا الجهاز");
+          return;
+        }
+      } catch {}
+    }
+
     setBusy(true);
     try {
       const res = await create({
@@ -90,6 +101,18 @@ function Checkout() {
         toast.error(res.error);
         return;
       }
+
+      // حفظ الكود في ذاكرة الجهاز عند اكتمال الطلب بنجاح
+      if (promo?.code) {
+        try {
+          const used: string[] = JSON.parse(localStorage.getItem("cloud-used-promos") || "[]");
+          if (!used.includes(promo.code)) {
+            used.push(promo.code);
+            localStorage.setItem("cloud-used-promos", JSON.stringify(used));
+          }
+        } catch {}
+      }
+
       clear();
       toast.success("تم إرسال الطلب بنجاح");
       sessionStorage.setItem("cloud-last-order", JSON.stringify({ n: res.order_number, p: v("phone"), name: v("name"), t: res.total }));
