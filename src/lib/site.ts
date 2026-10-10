@@ -151,9 +151,11 @@ export const ORDER_TYPE_LABELS: Record<OrderType, string> = {
   delivery: "توصيل",
 };
 
-export function whatsappLink(phone: string) {
-  return `https://wa.me/${phone.replace(/[^\d]/g, "")}`;
+export function whatsappLink(phone: string, text?: string) {
+  const clean = phone.replace(/[^\d]/g, "");
+  return text ? `https://wa.me/${clean}?text=${encodeURIComponent(text)}` : `https://wa.me/${clean}`;
 }
+
 export function telLink(phone: string) {
   return `tel:${phone.replace(/\s/g, "")}`;
 }
