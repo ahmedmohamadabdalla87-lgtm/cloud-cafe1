@@ -38,7 +38,7 @@ function Checkout() {
   const [type, setType] = useState<OrderType>("dine_in");
   const [tableNumber, setTableNumber] = useState(urlTable || "");
   const [busy, setBusy] = useState(false);
-  const [errors, setErrors] = useState<{ name?: string; phone?: string; table?: string }>({});
+  const [errors, setErrors] = useState<{ name?: string; phone?: string }>({});
 
   useEffect(() => {
     if (urlTable) {
@@ -63,16 +63,15 @@ function Checkout() {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     const v = (k: string) => String(f.get(k) ?? "").trim();
-    const errs: { name?: string; phone?: string; table?: string } = {};
+    const errs: { name?: string; phone?: string } = {};
 
     if (v("name").length < 2) errs.name = "يرجى إدخال الاسم الكامل";
     if (!/^[+\d][\d\s-]{6,19}$/.test(v("phone"))) errs.phone = "رقم الهاتف غير صحيح";
-    if (type === "dine_in" && !tableNumber) errs.table = "يرجى إدخال رقم الطاولة";
 
     setErrors(errs);
     if (Object.keys(errs).length) return;
 
-    // فحص إضافي قبل الإرسال للتأكد من عدم استخدام الكود على هذا الجهاز
+    // فحص ذاكرة الجهاز لمنع استخدام الكوبون أكثر من مرة من نفس الجهاز
     if (promo?.code) {
       try {
         const usedPromos: string[] = JSON.parse(localStorage.getItem("cloud-used-promos") || "[]");
@@ -90,7 +89,7 @@ function Checkout() {
           customer_name: v("name"),
           phone: v("phone"),
           order_type: type as "dine_in" | "takeaway",
-          table_number: type === "dine_in" ? tableNumber : null,
+          table_number: type === "dine_in" && tableNumber.trim() ? tableNumber.trim() : null,
           notes: v("notes"),
           promo_code: promo?.code ?? null,
           items: items.map((i) => ({ productId: i.productId, optionId: i.optionId ?? null, quantity: i.quantity })),
@@ -102,7 +101,7 @@ function Checkout() {
         return;
       }
 
-      // حفظ الكود في ذاكرة الجهاز عند اكتمال الطلب بنجاح
+      // حفظ الكود في ذاكرة الجهاز بعد نجاح الطلب
       if (promo?.code) {
         try {
           const used: string[] = JSON.parse(localStorage.getItem("cloud-used-promos") || "[]");
@@ -158,11 +157,11 @@ function Checkout() {
           </div>
 
           {type === "dine_in" && (
-            <Field label="رقم الطاولة" error={errors.table}>
+            <Field label="رقم الطاولة (اختياري)">
               <Input
                 value={tableNumber}
                 onChange={(e) => setTableNumber(e.target.value)}
-                placeholder="أدخل رقم الطاولة (أو يتم ملؤه عبر الباركود)"
+                placeholder="أدخل رقم الطاولة إن وُجد (أو عبر الباركود)"
                 className="h-12 font-semibold"
               />
             </Field>
