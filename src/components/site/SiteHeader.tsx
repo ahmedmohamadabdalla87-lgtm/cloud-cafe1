@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
-import { Menu, ShoppingBag, X } from "lucide-react";
-import { useState } from "react";
+import { Menu, Moon, ShoppingBag, Sun, X } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useCart } from "@/lib/cart";
 import { Button } from "@/components/ui/button";
 import { Logo } from "./Logo";
@@ -19,6 +19,22 @@ export const NAV = [
 export function SiteHeader() {
   const { count } = useCart();
   const [open, setOpen] = useState(false);
+  const [isDark, setIsDark] = useState(false);
+
+  useEffect(() => {
+    const saved = localStorage.getItem("cloud-theme");
+    const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+    const shouldDark = saved === "dark" || (!saved && prefersDark);
+    setIsDark(shouldDark);
+    document.documentElement.classList.toggle("dark", shouldDark);
+  }, []);
+
+  function toggleTheme() {
+    const next = !isDark;
+    setIsDark(next);
+    document.documentElement.classList.toggle("dark", next);
+    localStorage.setItem("cloud-theme", next ? "dark" : "light");
+  }
 
   return (
     <header className="sticky top-0 z-40 border-b border-border/60 bg-background/80 backdrop-blur-xl">
@@ -42,6 +58,15 @@ export function SiteHeader() {
         </nav>
 
         <div className="flex shrink-0 items-center gap-2">
+          {/* زر تبديل الوضع الليلي / النهاري */}
+          <button
+            onClick={toggleTheme}
+            aria-label={isDark ? "التحويل للوضع النهاري" : "التحويل للوضع الليلي"}
+            className="grid h-11 w-11 place-items-center rounded-full border border-border bg-card text-foreground transition hover:bg-secondary"
+          >
+            {isDark ? <Sun className="h-5 w-5 text-amber-400" /> : <Moon className="h-5 w-5 text-deep" />}
+          </button>
+
           <Link
             to="/cart"
             aria-label={`السلة (${count})`}
@@ -54,9 +79,11 @@ export function SiteHeader() {
               </span>
             )}
           </Link>
+
           <Button asChild className="hidden sm:inline-flex">
             <Link to="/menu">اطلب الآن</Link>
           </Button>
+
           <button
             className="grid h-11 w-11 place-items-center rounded-full border border-border bg-card lg:hidden"
             onClick={() => setOpen((v) => !v)}
