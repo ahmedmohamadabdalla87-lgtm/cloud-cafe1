@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Loader2, Save } from "lucide-react";
+import { Loader2, Save, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,8 @@ import { Textarea } from "@/components/ui/textarea";
 import type { Settings } from "@/lib/site";
 import { AdminCard, F, uploadMedia } from "./shared";
 import logoAsset from "@/assets/cloud-logo.png";
+import { useServerFn } from "@tanstack/react-start";
+import { autoCleanup } from "@/lib/staff.functions";
 
 type Key = keyof Settings;
 const GROUPS: { title: string; fields: { k: Key; l: string; area?: boolean; ltr?: boolean; num?: boolean }[] }[] = [
@@ -43,6 +45,9 @@ const GROUPS: { title: string; fields: { k: Key; l: string; area?: boolean; ltr?
 
 export function AdminSettings() {
   const qc = useQueryClient();
+  const cleanup = useServerFn(autoCleanup);
+  const [cleaning, setCleaning] = useState(false);
+
   const { data, isLoading } = useQuery({
     queryKey: ["admin", "settings"],
     queryFn: async () => {
@@ -71,6 +76,20 @@ export function AdminSettings() {
     qc.invalidateQueries({ queryKey: ["admin", "settings"] });
   }
 
+  async function handleCleanup() {
+    if (!confirm("هل تريد تنظيف الطلبات والإيصالات المكتملة أو الملغاة التي مر عليها أكثر من 30 يوماً؟")) return;
+    setCleaning(true);
+    try {
+      const res = await cleanup();
+      toast.success(`تم التنظيف بنجاح: تم حذف ${res.removed} طلبات قديمة مع ملفاتها`);
+      qc.invalidateQueries({ queryKey: ["admin", "orders"] });
+    } catch {
+      toast.error("تعذر تنفيذ التنظيف");
+    } finally {
+      setCleaning(false);
+    }
+  }
+
   return (
     <div className="space-y-6">
       <AdminCard title="شعار الكافيه">
@@ -87,6 +106,7 @@ export function AdminSettings() {
           {s.logo_url && <Button variant="outline" onClick={() => setS({ ...s, logo_url: null })}>استعادة الشعار الافتراضي</Button>}
         </div>
       </AdminCard>
+
       {GROUPS.map((g) => (
         <AdminCard key={g.title} title={g.title}>
           <div className="grid gap-4 md:grid-cols-2">
@@ -110,8 +130,32 @@ export function AdminSettings() {
           </div>
         </AdminCard>
       ))}
+
+      {/* صيانة وتنظيف البيانات القديمة */}
+      <AdminCard title="صيانة وتخزين البيانات">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-sm font-semibold">تنظيف الطلبات القديمة</p>
+            <p className="text-xs text-muted-foreground">
+              حذف الطلبات المكتملة والملغاة مع إيصالات التحويل التابعة لها التي مر عليها أكثر من 30 يوماً لتوفير مساحة التخزين.
+            </p>
+          </div>
+          <Button
+            variant="outline"
+            onClick={handleCleanup}
+            disabled={cleaning}
+            className="shrink-0 gap-2 text-destructive hover:bg-destructive/10"
+          >
+            {cleaning ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+            بدء التنظيف الآن
+          </Button>
+        </div>
+      </AdminCard>
+
       <div className="sticky bottom-4 flex justify-end">
-        <Button size="lg" onClick={save} disabled={busy} className="shadow-float">{busy ? <Loader2 className="animate-spin" /> : <Save />} حفظ الإعدادات</Button>
+        <Button size="lg" onClick={save} disabled={busy} className="shadow-float">
+          {busy ? <Loader2 className="animate-spin" /> : <Save />} حفظ الإعدادات
+        </Button>
       </div>
     </div>
   );
