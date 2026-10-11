@@ -9,6 +9,7 @@ export type CartItem = {
   price: number;
   imageUrl: string | null;
   quantity: number;
+  notes?: string | null;
 };
 
 export type AppliedPromo = {
@@ -85,7 +86,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       promo,
       add: (item) =>
         setItems((prev) => {
-          const key = `${item.productId}:${item.optionId ?? ""}`;
+          const key = `${item.productId}:${item.optionId ?? ""}:${item.notes ?? ""}`;
           const found = prev.find((p) => p.key === key);
           if (found) return prev.map((p) => (p.key === key ? { ...p, quantity: Math.min(p.quantity + 1, 50) } : p));
           return [...prev, { ...item, key, quantity: 1 }];
