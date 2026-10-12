@@ -1,12 +1,14 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Loader2, Search, MessageCircle, Bell } from "lucide-react";
+import { Loader2, Search, MessageCircle, Bell, Star } from "lucide-react";
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { PageHero, StatusBadge } from "@/components/site/ui";
 import { trackOrder } from "@/lib/orders.functions";
 import {
@@ -41,6 +43,12 @@ function Track() {
   const [busy, setBusy] = useState(false);
   const [res, setRes] = useState<Result | null>(null);
 
+  // حالة التقييم والمراجعة
+  const [rating, setRating] = useState(5);
+  const [reviewBody, setReviewBody] = useState("");
+  const [reviewed, setReviewed] = useState(false);
+  const [submittingReview, setSubmittingReview] = useState(false);
+
   async function fetchStatus(order_number: string, phone: string, quiet = false) {
     if (!quiet) setBusy(true);
     try {
@@ -53,7 +61,13 @@ function Track() {
         return;
       }
 
-      // إذا أصبح الطلب جاهزاً لأول مرة، أطلق تنبيهاً
+      // التحقق مما إذا كان الطلب قد تم تقييمه مسبقاً من هذا المتصفح
+      if (typeof window !== "undefined") {
+        const already = localStorage.getItem(`cld-reviewed-${r.order.order_number}`);
+        if (already) setReviewed(true);
+      }
+
+      // تنبيه المتصفح عند جاهزية الطلب
       if (r.order.status === "ready" && res?.order?.status !== "ready") {
         if ("Notification" in window && Notification.permission === "granted") {
           new Notification("طلبك جاهز! ☕", {
@@ -79,9 +93,42 @@ function Track() {
     if (!/^CLD-\d+$/i.test(order_number)) return toast.error("رقم الطلب غير صحيح");
     await fetchStatus(order_number, phone);
 
-    // طلب إذن إشعارات المتصفح
     if ("Notification" in window && Notification.permission === "default") {
       Notification.requestPermission();
+    }
+  }
+
+  async function handleSendReview() {
+    if (!o) return;
+    if (reviewed) {
+      toast.info("تم إرسال تقييمك لهذا الطلب مسبقاً، شكراً لك!");
+      return;
+    }
+
+    setSubmittingReview(true);
+    try {
+      const authorName = o.customer_name ? `${o.customer_name} (طلب #${o.order_number})` : `عميل كلاود (طلب #${o.order_number})`;
+      const { error } = await supabase.from("reviews").insert({
+        author: authorName,
+        rating,
+        body: reviewBody.trim() || "تجربة ممتازة وخدمة رائعة",
+        is_visible: true,
+      });
+
+      if (error) {
+        toast.error("تعذر إرسال التقييم حالياً، يرجى المحاولة لاحقاً");
+        return;
+      }
+
+      if (typeof window !== "undefined") {
+        localStorage.setItem(`cld-reviewed-${o.order_number}`, "true");
+      }
+      setReviewed(true);
+      toast.success("شكراً لتقييمك! نسعد بخدمتك دائماً ☕");
+    } catch {
+      toast.error("حدث خطأ أثناء حفظ التقييم");
+    } finally {
+      setSubmittingReview(false);
     }
   }
 
@@ -230,6 +277,66 @@ function Track() {
                 <span>{formatPrice(o.total, s.currency)}</span>
               </li>
             </ul>
+
+            {/* قسم تقييم الطلب عند اكتماله أو استلامه */}
+            {(o.status === "completed" || o.status === "ready") && (
+              <div className="space-y-4 rounded-2xl border border-border bg-muted/30 p-5">
+                <div>
+                  <h3 className="font-bold text-deep dark:text-foreground">ما رأيك في تجربتك مع طلبك؟ ⭐</h3>
+                  <p className="text-xs text-muted-foreground">تقييمك يساعدنا على تحسين جودة القهوة والخدمة دائماً.</p>
+                </div>
+
+                <div className="flex items-center gap-1.5" dir="ltr">
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <button
+                      key={star}
+                      type="button"
+                      disabled={reviewed || submittingReview}
+                      onClick={() => setRating(star)}
+                      aria-label={`${star} نجوم`}
+                      className="p-1 transition hover:scale-125 disabled:cursor-default"
+                    >
+                      <Star
+                        className={cn(
+                          "h-7 w-7 transition-colors",
+                          star <= rating
+                            ? "fill-amber-400 text-amber-400"
+                            : "text-muted hover:text-amber-300",
+                        )}
+                      />
+                    </button>
+                  ))}
+                  <span className="mr-3 text-xs font-semibold text-muted-foreground">
+                    ({rating} من 5)
+                  </span>
+                </div>
+
+                <Textarea
+                  placeholder="اكتب ملاحظاتك أو رأيك هنا (اختياري)..."
+                  value={reviewBody}
+                  onChange={(e) => setReviewBody(e.target.value)}
+                  maxLength={300}
+                  disabled={reviewed || submittingReview}
+                  className="min-h-[80px] text-sm"
+                />
+
+                <Button
+                  onClick={handleSendReview}
+                  disabled={reviewed || submittingReview}
+                  className="w-full sm:w-auto"
+                >
+                  {submittingReview ? (
+                    <>
+                      <Loader2 className="ml-2 h-4 w-4 animate-spin" /> جاري الإرسال...
+                    </>
+                  ) : reviewed ? (
+                    "تم إرسال تقييمك بنجاح ✓"
+                  ) : (
+                    "إرسال التقييم"
+                  )}
+                </Button>
+              </div>
+            )}
 
             {/* زر التواصل عبر واتساب للاستفسار عن الطلب */}
             <div className="pt-2">
