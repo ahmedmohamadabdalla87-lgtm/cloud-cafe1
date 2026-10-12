@@ -115,7 +115,6 @@ export const deleteStaff = createServerFn({ method: "POST" })
     return { ok: true as const };
   });
 
-/** Removes completed/cancelled orders older than 30 days (with their receipt files). Runs when staff open the admin. */
 export const autoCleanup = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
@@ -131,4 +130,80 @@ export const autoCleanup = createServerFn({ method: "POST" })
     await supabaseAdmin.from("order_items").delete().in("order_id", ids);
     await supabaseAdmin.from("orders").delete().in("id", ids);
     return { removed: ids.length };
+  });
+
+/** تسجيل موظف جديد وتفعيله تلقائياً باستخدام كود الدعوة CLOUD10 */
+export const registerStaffWithInviteCode = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) =>
+    z.object({
+      email: z.string().trim().email().max(200),
+      password: z.string().min(8),
+      display_name: z.string().trim().max(80).optional().default(""),
+      code: z.string().trim(),
+    }).parse(d),
+  )
+  .handler(async ({ data }) => {
+    const VALID_CODE = "CLOUD10";
+    if (data.code.trim().toUpperCase() !== VALID_CODE) {
+      return { ok: false as const, error: "رمز التفعيل غير صحيح، يرجى مراجعة إدارة الكافيه" };
+    }
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    let userId: string | null = null;
+    for (let page = 1; page <= 20 && !userId; page++) {
+      const { data: list, error } = await supabaseAdmin.auth.admin.listUsers({ page, perPage: 200 });
+      if (error) break;
+      userId = list.users.find((u) => u.email?.toLowerCase() === data.email.toLowerCase())?.id ?? null;
+      if (list.users.length < 200) break;
+    }
+
+    if (!userId) {
+      const { data: newUser, error: createErr } = await supabaseAdmin.auth.admin.createUser({
+        email: data.email,
+        password: data.password,
+        email_confirm: true,
+        user_metadata: { display_name: data.display_name },
+      });
+      if (createErr || !newUser?.user) {
+        return { ok: false as const, error: createErr?.message || "تعذر إنشاء الحساب" };
+      }
+      userId = newUser.user.id;
+    } else {
+      await supabaseAdmin.auth.admin.updateUserById(userId, {
+        password: data.password,
+        email_confirm: true,
+      });
+    }
+
+    const defaultRole = "order_manager";
+    const defaultPerms = ["orders", "kitchen"];
+
+    const { error: staffErr } = await supabaseAdmin.from("staff").upsert({
+      user_id: userId,
+      email: data.email,
+      display_name: data.display_name || data.email.split("@")[0],
+      role: defaultRole,
+      is_active: true,
+    });
+
+    if (staffErr) {
+      return { ok: false as const, error: "تعذر تسجيل بيانات الموظف" };
+    }
+
+    await supabaseAdmin.from("staff_permissions").delete().eq("user_id", userId);
+    await supabaseAdmin
+      .from("staff_permissions")
+      .insert(defaultPerms.map((p) => ({ user_id: userId!, permission: p })));
+
+    await supabaseAdmin.from("activity_log").insert({
+      actor_id: userId,
+      actor_email: data.email,
+      action: "انضمام موظف جديد بكود CLOUD10",
+      entity: "staff",
+      entity_id: userId,
+      details: { role: defaultRole, permissions: defaultPerms },
+    });
+
+    return { ok: true as const };
   });
