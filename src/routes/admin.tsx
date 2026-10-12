@@ -24,7 +24,7 @@ import { AdminStaff } from "@/components/admin/Staff";
 import { AdminLogs } from "@/components/admin/Logs";
 import { AdminKitchen } from "@/components/admin/Kitchen";
 import { AdminDiscounts } from "@/components/admin/Discounts";
-
+import { registerStaffWithInviteCode } from "@/lib/staff.functions";
 
 export const Route = createFileRoute("/admin")({
   ssr: false,
@@ -107,27 +107,68 @@ function AdminPage() {
 function Login() {
   const [mode, setMode] = useState<"in" | "up">("in");
   const [busy, setBusy] = useState(false);
-  const [adminExists, setAdminExists] = useState(true);
-  useEffect(() => {
-    supabase.rpc("admin_exists").then(({ data }) => setAdminExists(!!data));
-  }, []);
+  const [showInviteModal, setShowInviteModal] = useState(false);
+  const [inviteCode, setInviteCode] = useState("");
+  const [pendingUser, setPendingUser] = useState<{ email: string; password: string; name: string } | null>(null);
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     const email = String(f.get("email")).trim();
     const password = String(f.get("password"));
+    const name = String(f.get("name") || "").trim();
+
     if (password.length < 8) return toast.error("كلمة المرور يجب أن تكون 8 أحرف على الأقل");
-    setBusy(true);
-    try {
-      if (mode === "in") {
+
+    if (mode === "in") {
+      setBusy(true);
+      try {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) toast.error("بيانات الدخول غير صحيحة");
-      } else {
-        const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: `${window.location.origin}/admin` } });
-        if (error) toast.error(error.message);
-        else if (!data.session) toast.success("تم إنشاء الحساب. يرجى تأكيد البريد الإلكتروني ثم تسجيل الدخول.");
+      } finally {
+        setBusy(false);
       }
+    } else {
+      setPendingUser({ email, password, name });
+      setInviteCode("");
+      setShowInviteModal(true);
+    }
+  }
+
+  async function handleConfirmInvite(e: React.FormEvent) {
+    e.preventDefault();
+    if (!pendingUser) return;
+    if (!inviteCode.trim()) return toast.error("يرجى إدخال رمز التفعيل");
+
+    setBusy(true);
+    try {
+      const res = await registerStaffWithInviteCode({
+        data: {
+          email: pendingUser.email,
+          password: pendingUser.password,
+          display_name: pendingUser.name,
+          code: inviteCode.trim(),
+        },
+      });
+
+      if (!res.ok) {
+        return toast.error(res.error);
+      }
+
+      toast.success("تم تفعيل حسابك بنجاح! جاري تسجيل الدخول...");
+      setShowInviteModal(false);
+
+      const { error: signInErr } = await supabase.auth.signInWithPassword({
+        email: pendingUser.email,
+        password: pendingUser.password,
+      });
+
+      if (signInErr) {
+        toast.error("تم التفعيل. يرجى تسجيل الدخول بكلمة المرور التي اخترتها.");
+        setMode("in");
+      }
+    } catch {
+      toast.error("حدث خطأ أثناء تفعيل الحساب");
     } finally {
       setBusy(false);
     }
@@ -139,17 +180,91 @@ function Login() {
         <Link to="/"><Logo /></Link>
         <div>
           <h1 className="text-2xl font-bold text-deep">مركز الإدارة</h1>
-          <p className="mt-1 text-sm text-muted-foreground">{mode === "in" ? "سجّل الدخول للمتابعة" : "إنشاء حساب المدير الأول"}</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {mode === "in" ? "سجّل الدخول للمتابعة" : "إنشاء حساب موظف جديد"}
+          </p>
         </div>
-        <div className="space-y-2"><Label>البريد الإلكتروني</Label><Input name="email" type="email" dir="ltr" required className="h-12" autoComplete="email" /></div>
-        <div className="space-y-2"><Label>كلمة المرور</Label><Input name="password" type="password" dir="ltr" required minLength={8} className="h-12" autoComplete={mode === "in" ? "current-password" : "new-password"} /></div>
-        <Button type="submit" size="lg" className="w-full" disabled={busy}>{busy && <Loader2 className="animate-spin" />}{mode === "in" ? "دخول" : "إنشاء الحساب"}</Button>
-        {!adminExists && (
-          <button type="button" className="w-full text-center text-sm text-deep underline" onClick={() => setMode(mode === "in" ? "up" : "in")}>
-            {mode === "in" ? "لا يوجد مدير بعد؟ أنشئ حساب المدير الأول" : "لديك حساب؟ سجّل الدخول"}
-          </button>
+
+        {mode === "up" && (
+          <div className="space-y-2">
+            <Label>الاسم (اختياري)</Label>
+            <Input name="name" placeholder="اسم الموظف" className="h-12" />
+          </div>
         )}
+
+        <div className="space-y-2">
+          <Label>البريد الإلكتروني</Label>
+          <Input name="email" type="email" dir="ltr" required className="h-12" autoComplete="email" />
+        </div>
+
+        <div className="space-y-2">
+          <Label>كلمة المرور</Label>
+          <Input
+            name="password"
+            type="password"
+            dir="ltr"
+            required
+            minLength={8}
+            className="h-12"
+            autoComplete={mode === "in" ? "current-password" : "new-password"}
+          />
+        </div>
+
+        <Button type="submit" size="lg" className="w-full" disabled={busy}>
+          {busy && <Loader2 className="animate-spin ml-2" />}
+          {mode === "in" ? "دخول" : "متابعة تفعيل الحساب"}
+        </Button>
+
+        <button
+          type="button"
+          className="w-full text-center text-sm text-deep underline cursor-pointer"
+          onClick={() => setMode(mode === "in" ? "up" : "in")}
+        >
+          {mode === "in" ? "موظف جديد؟ أنشئ حسابك بكود الانضمام" : "لديك حساب بالفعل؟ سجّل الدخول"}
+        </button>
       </form>
+
+      {/* نافذة إدخال رمز تفعيل الموظفين المنبثقة */}
+      {showInviteModal && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-200">
+          <div className="w-full max-w-sm rounded-3xl bg-card p-6 shadow-2xl border border-border space-y-4">
+            <div className="text-center space-y-1">
+              <h2 className="text-xl font-bold text-deep">رمز تفعيل الموظفين</h2>
+              <p className="text-xs text-muted-foreground">
+                يرجى إدخال رمز الانضمام السري المعتمد لإنشاء وتفعيل حسابك في النظام.
+              </p>
+            </div>
+
+            <form onSubmit={handleConfirmInvite} className="space-y-4">
+              <div className="space-y-1">
+                <Input
+                  autoFocus
+                  placeholder="مثال: CLOUD10"
+                  value={inviteCode}
+                  onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
+                  className="h-12 text-center text-lg font-bold tracking-widest uppercase"
+                  dir="ltr"
+                  required
+                />
+              </div>
+
+              <div className="flex gap-2">
+                <Button type="submit" className="flex-1" disabled={busy}>
+                  {busy ? <Loader2 className="animate-spin ml-2" /> : null} تأكيد وتفعيل
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setShowInviteModal(false)}
+                  disabled={busy}
+                >
+                  إلغاء
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
