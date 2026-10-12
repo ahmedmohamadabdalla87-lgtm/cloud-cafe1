@@ -1,7 +1,8 @@
-import { Plus, SlidersHorizontal, Star } from "lucide-react";
+import { Heart, Plus, SlidersHorizontal, Star } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useCart } from "@/lib/cart";
+import { useFavorites } from "@/lib/favorites";
 import { useState } from "react";
 import { formatPrice, type Product, type ProductOption } from "@/lib/site";
 import { cn } from "@/lib/utils";
@@ -28,6 +29,7 @@ export function ProductCard({
   options?: ProductOption[];
 }) {
   const { add } = useCart();
+  const { isFavorite, toggleFavorite } = useFavorites();
   const [sel, setSel] = useState<string | null>(null);
   const [customizing, setCustomizing] = useState(false);
   const [sugar, setSugar] = useState<string>("سكر وسط");
@@ -36,6 +38,7 @@ export function ProductCard({
   const chosen = options.find((o) => o.id === sel) ?? null;
   const minPrice = options.length ? Math.min(...options.map((o) => Number(o.price))) : Number(product.price);
   const unavailable = !product.is_available;
+  const favorited = isFavorite(product.id);
 
   function doAddToCart(notes?: string) {
     if (options.length && !chosen) {
@@ -69,6 +72,26 @@ export function ProductCard({
         ) : (
           <ImagePlaceholder label="" className="h-full rounded-none border-0" />
         )}
+
+        {/* زر التفضيل */}
+        <button
+          type="button"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            toggleFavorite(product.id, product.name);
+          }}
+          aria-label={favorited ? "إزالة من المفضلة" : "إضافة للمفضلة"}
+          className="absolute top-3 left-3 z-10 grid h-9 w-9 place-items-center rounded-full bg-card/90 text-foreground backdrop-blur transition hover:scale-110 shadow-sm"
+        >
+          <Heart
+            className={cn(
+              "h-5 w-5 transition-colors",
+              favorited ? "fill-red-500 text-red-500" : "text-muted-foreground hover:text-red-500"
+            )}
+          />
+        </button>
+
         <div className="absolute top-3 right-3 flex gap-2">
           {product.is_popular && (
             <span className="inline-flex items-center gap-1 rounded-full bg-card/90 px-3 py-1 text-xs font-semibold text-coffee backdrop-blur">
