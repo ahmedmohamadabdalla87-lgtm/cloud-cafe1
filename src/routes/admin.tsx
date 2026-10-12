@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import {
-  BarChart3, Image, Landmark, Loader2, LogOut, MessageSquareQuote, Receipt, Settings, ShoppingCart, Tags, UtensilsCrossed, Menu as MenuIcon, X, Users, History, ChefHat, Percent,
+  BarChart3, Image, Landmark, Loader2, LogOut, MessageSquareQuote, Receipt, Settings, ShoppingCart, Tags, UtensilsCrossed, Menu as MenuIcon, X, Users, History, ChefHat, Percent, TrendingUp,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Logo } from "@/components/site/Logo";
 import { cn } from "@/lib/utils";
 import { AdminOverview } from "@/components/admin/Overview";
+import { AdminAnalytics } from "@/components/admin/Analytics";
 import { AdminOrders } from "@/components/admin/Orders";
 import { AdminReceipts } from "@/components/admin/Receipts";
 import { AdminProducts, AdminCategories } from "@/components/admin/Menu";
@@ -42,6 +43,7 @@ export const Route = createFileRoute("/admin")({
 
 const TABS = [
   { id: "overview", label: "نظرة عامة", icon: BarChart3, perm: null },
+  { id: "analytics", label: "التقارير والمبيعات", icon: TrendingUp, perm: "orders" },
   { id: "orders", label: "الطلبات", icon: ShoppingCart, perm: "orders" },
   { id: "receipts", label: "الإيصالات والمدفوعات", icon: Receipt, perm: "payments" },
   { id: "products", label: "المنتجات", icon: UtensilsCrossed, perm: "products" },
@@ -329,6 +331,7 @@ function Dashboard({ email, userId, perms }: { email: string; userId: string; pe
       <main className="min-w-0 p-4 md:p-8">
         <h1 className="mb-6 text-2xl font-bold text-deep md:text-3xl">{TABS.find((t) => t.id === tab)?.label}</h1>
         {tab === "overview" && <AdminOverview onGo={(t) => allowed.some((a) => a.id === t) && setTab(t as Tab)} canOrders={can("orders") || can("payments")} />}
+        {tab === "analytics" && <AdminAnalytics />}
         {tab === "orders" && <AdminOrders canDelete={can("orders")} />}
         {tab === "receipts" && <AdminReceipts />}
         {tab === "products" && <AdminProducts />}
