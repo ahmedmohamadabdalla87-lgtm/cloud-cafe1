@@ -1,7 +1,8 @@
 import { Link } from "@tanstack/react-router";
-import { Menu, Moon, ShoppingBag, Sun, X } from "lucide-react";
+import { Heart, Menu, Moon, ShoppingBag, Sun, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useCart } from "@/lib/cart";
+import { useFavorites } from "@/lib/favorites";
 import { Button } from "@/components/ui/button";
 import { Logo } from "./Logo";
 
@@ -9,6 +10,7 @@ export const NAV = [
   { to: "/", label: "الرئيسية" },
   { to: "/about", label: "عن كلاود" },
   { to: "/menu", label: "القائمة" },
+  { to: "/favorites", label: "المفضلة" },
   { to: "/track", label: "الطلبات" },
   { to: "/payment", label: "الدفع" },
   { to: "/gallery", label: "معرض الصور" },
@@ -18,6 +20,7 @@ export const NAV = [
 
 export function SiteHeader() {
   const { count } = useCart();
+  const { count: favCount } = useFavorites();
   const [open, setOpen] = useState(false);
   const [isDark, setIsDark] = useState(false);
 
@@ -58,15 +61,30 @@ export function SiteHeader() {
         </nav>
 
         <div className="flex shrink-0 items-center gap-2">
-          {/* زر تبديل الوضع الليلي / النهاري */}
+          {/* زر التبديل الليلي/النهاري */}
           <button
             onClick={toggleTheme}
             aria-label={isDark ? "التحويل للوضع النهاري" : "التحويل للوضع الليلي"}
-            className="grid h-11 w-11 place-items-center rounded-full border border-border bg-card text-foreground transition hover:bg-secondary"
+            className="grid h-11 w-11 place-items-center rounded-full border border-border bg-card text-foreground transition hover:bg-secondary cursor-pointer"
           >
             {isDark ? <Sun className="h-5 w-5 text-amber-400" /> : <Moon className="h-5 w-5 text-deep" />}
           </button>
 
+          {/* زر المفضلة */}
+          <Link
+            to="/favorites"
+            aria-label={`المفضلة (${favCount})`}
+            className="relative grid h-11 w-11 place-items-center rounded-full border border-border bg-card transition hover:bg-secondary"
+          >
+            <Heart className="h-5 w-5 text-red-500" />
+            {favCount > 0 && (
+              <span className="absolute -top-1 -left-1 grid h-5 min-w-5 place-items-center rounded-full bg-red-500 px-1 text-[11px] font-bold text-white">
+                {favCount}
+              </span>
+            )}
+          </Link>
+
+          {/* زر السلة */}
           <Link
             to="/cart"
             aria-label={`السلة (${count})`}
