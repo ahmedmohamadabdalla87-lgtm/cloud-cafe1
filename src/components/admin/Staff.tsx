@@ -7,6 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { addStaff, updateStaff, deleteStaff } from "@/lib/staff.functions";
 import { ConfirmDelete } from "./ConfirmDelete";
@@ -14,12 +15,14 @@ import { AdminCard } from "./shared";
 
 export const PERM_LABELS: Record<string, string> = {
   orders: "الطلبات",
+  kitchen: "المطبخ والتحضير",
   payments: "المدفوعات والإيصالات",
   products: "المنتجات والتصنيفات",
+  discounts: "الخصومات والكوبونات",
   banks: "الحسابات البنكية",
   content: "المعرض والتقييمات",
   settings: "معلومات الكافيه",
-  staff: "الموظفون",
+  staff: "الموظفون والصلاحيات",
   logs: "سجل النشاط",
 };
 
@@ -27,13 +30,29 @@ type Perm = keyof typeof PERM_LABELS;
 
 export const ROLES: Record<string, { label: string; perms: Perm[] }> = {
   administrator: {
-    label: "مدير",
-    perms: ["orders", "payments", "products", "banks", "content", "settings", "logs"],
+    label: "مدير عام",
+    perms: ["orders", "kitchen", "payments", "products", "discounts", "banks", "content", "settings", "logs"],
   },
-  product_manager: { label: "مدير المنتجات", perms: ["products"] },
-  order_manager: { label: "مدير الطلبات", perms: ["orders"] },
-  payment_manager: { label: "مدير المدفوعات", perms: ["payments", "orders"] },
-  content_editor: { label: "محرر المحتوى", perms: ["content"] },
+  kitchen_staff: {
+    label: "طاقم المطبخ",
+    perms: ["kitchen"],
+  },
+  order_manager: {
+    label: "مدير الطلبات",
+    perms: ["orders", "kitchen"],
+  },
+  product_manager: {
+    label: "مدير المنتجات والخصومات",
+    perms: ["products", "discounts"],
+  },
+  payment_manager: {
+    label: "مدير المدفوعات",
+    perms: ["payments", "orders"],
+  },
+  content_editor: {
+    label: "محرر المحتوى",
+    perms: ["content"],
+  },
 };
 
 function PermPicker({ value, onChange }: { value: Perm[]; onChange: (v: Perm[]) => void }) {
@@ -46,8 +65,8 @@ function PermPicker({ value, onChange }: { value: Perm[]; onChange: (v: Perm[]) 
             type="button"
             key={k}
             onClick={() => onChange(on ? value.filter((x) => x !== k) : [...value, k])}
-            className={`rounded-full border px-3 py-1 text-xs transition ${
-              on ? "border-deep bg-deep text-deep-foreground" : "border-border hover:bg-muted"
+            className={`rounded-full border px-3 py-1 text-xs transition font-medium ${
+              on ? "border-deep bg-deep text-deep-foreground shadow-sm" : "border-border hover:bg-muted text-muted-foreground"
             }`}
           >
             {l}
@@ -67,7 +86,7 @@ export function AdminStaff({ selfId }: { selfId: string }) {
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [role, setRole] = useState("order_manager");
-  const [perms, setPerms] = useState<Perm[]>(["orders"]);
+  const [perms, setPerms] = useState<Perm[]>(["orders", "kitchen"]);
   const [busy, setBusy] = useState(false);
 
   const { data = [], isLoading } = useQuery({
@@ -105,7 +124,7 @@ export function AdminStaff({ selfId }: { selfId: string }) {
     try {
       const res = await upd({ data: { user_id, is_active, role: r, permissions: p as any } });
       if (!res.ok) return toast.error(res.error);
-      toast.success("تم الحفظ");
+      toast.success("تم حفظ التعديلات");
       qc.invalidateQueries({ queryKey: ["admin", "staff"] });
     } catch {
       toast.error("تعذر الحفظ");
@@ -161,71 +180,83 @@ export function AdminStaff({ selfId }: { selfId: string }) {
           </Select>
         </div>
         <div className="mt-4">
+          <label className="mb-2 block text-xs font-semibold text-muted-foreground">الصلاحيات الممنوحة:</label>
           <PermPicker value={perms} onChange={setPerms} />
         </div>
         <Button className="mt-4" onClick={submit} disabled={busy || !email}>
-          {busy && <Loader2 className="animate-spin" />} إضافة
+          {busy && <Loader2 className="animate-spin ml-2" />} إضافة موظف
         </Button>
       </AdminCard>
 
       <AdminCard title={`الموظفون (${data.length})`}>
         {isLoading ? (
-          <Loader2 className="mx-auto animate-spin" />
+          <div className="py-8 flex justify-center">
+            <Loader2 className="animate-spin text-muted-foreground" />
+          </div>
         ) : data.length === 0 ? (
-          <p className="py-6 text-center text-muted-foreground">لا يوجد موظفون بعد.</p>
+          <p className="py-6 text-center text-muted-foreground">لا يوجد موظفون مسجلون بعد.</p>
         ) : (
           <div className="space-y-3">
-            {data.map((s) => (
-              <div key={s.user_id} className="space-y-3 rounded-2xl border border-border p-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <p className="font-semibold">{s.display_name || s.email}</p>
-                    <p className="text-xs text-muted-foreground" dir="ltr">
-                      {s.email}
-                    </p>
-                  </div>
-                  {s.user_id !== selfId && (
-                    <div className="flex items-center gap-3">
-                      <Select
-                        value={s.role}
-                        onValueChange={(v) => save(s.user_id, s.is_active, v, ROLES[v]?.perms ?? s.perms)}
-                      >
-                        <SelectTrigger className="w-40">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {Object.entries(ROLES).map(([k, v]) => (
-                            <SelectItem key={k} value={k}>
-                              {v.label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+            {data.map((s) => {
+              const isSelf = s.user_id === selfId;
+              return (
+                <div key={s.user_id} className="space-y-3 rounded-2xl border border-border p-4 bg-card">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <p className="font-semibold">{s.display_name || s.email}</p>
+                          {isSelf && <Badge variant="secondary" className="text-xs">حسابك الحالي</Badge>}
+                        </div>
+                        <p className="text-xs text-muted-foreground" dir="ltr">
+                          {s.email}
+                        </p>
+                      </div>
+                    </div>
+                    {!isSelf && (
+                      <div className="flex items-center gap-3">
+                        <Select
+                          value={s.role}
+                          onValueChange={(v) => save(s.user_id, s.is_active, v, ROLES[v]?.perms ?? s.perms)}
+                        >
+                          <SelectTrigger className="w-44">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {Object.entries(ROLES).map(([k, v]) => (
+                              <SelectItem key={k} value={k}>
+                                {v.label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
 
-                      <label className="flex items-center gap-2 text-sm">
-                        مفعّل
-                        <Switch
-                          checked={s.is_active}
-                          onCheckedChange={(v) => save(s.user_id, v, s.role, s.perms)}
+                        <label className="flex items-center gap-2 text-sm cursor-pointer select-none">
+                          مفعّل
+                          <Switch
+                            checked={s.is_active}
+                            onCheckedChange={(v) => save(s.user_id, v, s.role, s.perms)}
+                          />
+                        </label>
+
+                        <ConfirmDelete
+                          label="حذف الموظف"
+                          onConfirm={() => remove(s.user_id)}
                         />
-                      </label>
-
-                      {/* زر حذف الموظف مع نافذة تأكيد */}
-                      <ConfirmDelete
-                        label="حذف الموظف"
-                        onConfirm={() => remove(s.user_id)}
+                      </div>
+                    )}
+                  </div>
+                  {!isSelf && (
+                    <div className="pt-2 border-t border-border/50">
+                      <PermPicker
+                        value={s.perms as Perm[]}
+                        onChange={(p) => save(s.user_id, s.is_active, s.role, p)}
                       />
                     </div>
                   )}
                 </div>
-                {s.user_id !== selfId && (
-                  <PermPicker
-                    value={s.perms as Perm[]}
-                    onChange={(p) => save(s.user_id, s.is_active, s.role, p)}
-                  />
-                )}
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </AdminCard>
