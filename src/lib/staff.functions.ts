@@ -132,7 +132,52 @@ export const autoCleanup = createServerFn({ method: "POST" })
     return { removed: ids.length };
   });
 
-/** تسجيل موظف جديد وتفعيله تلقائياً باستخدام كود الدعوة CLOUD10 */
+/** استرجاع كود انضمام الموظفين الحالي */
+export const getStaffInviteCode = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    await must(context, "staff");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data } = await supabaseAdmin
+      .from("activity_log")
+      .select("details")
+      .eq("entity", "settings")
+      .eq("entity_id", "staff_invite_code")
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    const code = (data?.details as any)?.code || "CLOUD10";
+    return { ok: true as const, code };
+  });
+
+/** تحديث كود انضمام الموظفين الجديد */
+export const updateStaffInviteCode = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) =>
+    z.object({
+      code: z.string().trim().min(3, "الكود يجب أن يتكون من 3 أحرف على الأقل").max(30),
+    }).parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    await must(context, "staff");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const cleanCode = data.code.trim().toUpperCase();
+
+    const { error } = await supabaseAdmin.from("activity_log").insert({
+      actor_id: context.userId,
+      actor_email: (context.claims as any)?.email ?? null,
+      action: "تغيير كود انضمام الموظفين",
+      entity: "settings",
+      entity_id: "staff_invite_code",
+      details: { code: cleanCode },
+    });
+
+    if (error) return { ok: false as const, error: "تعذر حفظ الكود الجديد" };
+    return { ok: true as const, code: cleanCode };
+  });
+
+/** تسجيل موظف جديد وتفعيله تلقائياً باستخدام كود الدعوة المعتمد */
 export const registerStaffWithInviteCode = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) =>
     z.object({
@@ -143,12 +188,23 @@ export const registerStaffWithInviteCode = createServerFn({ method: "POST" })
     }).parse(d),
   )
   .handler(async ({ data }) => {
-    const VALID_CODE = "CLOUD10";
-    if (data.code.trim().toUpperCase() !== VALID_CODE) {
-      return { ok: false as const, error: "رمز التفعيل غير صحيح، يرجى مراجعة إدارة الكافيه" };
-    }
-
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    // التحقق من أحدث كود معتمد تم حفظه في الإدارة أو الكود الافتراضي CLOUD10
+    const { data: codeLog } = await supabaseAdmin
+      .from("activity_log")
+      .select("details")
+      .eq("entity", "settings")
+      .eq("entity_id", "staff_invite_code")
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    const validCode = ((codeLog?.details as any)?.code || "CLOUD10").toUpperCase();
+
+    if (data.code.trim().toUpperCase() !== validCode) {
+      return { ok: false as const, error: "رمز التفعيل غير صحيح، يرجى مراجعة إدارة الكافيه للحصول على الرمز الحالي" };
+    }
 
     let userId: string | null = null;
     for (let page = 1; page <= 20 && !userId; page++) {
@@ -199,7 +255,7 @@ export const registerStaffWithInviteCode = createServerFn({ method: "POST" })
     await supabaseAdmin.from("activity_log").insert({
       actor_id: userId,
       actor_email: data.email,
-      action: "انضمام موظف جديد بكود CLOUD10",
+      action: `انضمام موظف جديد بكود ${validCode}`,
       entity: "staff",
       entity_id: userId,
       details: { role: defaultRole, permissions: defaultPerms },
