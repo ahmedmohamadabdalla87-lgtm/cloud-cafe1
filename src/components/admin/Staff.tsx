@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useState } from "react";
-import { Loader2 } from "lucide-react";
+import { useState, useEffect } from "react";
+import { Loader2, KeyRound, Copy, Check, Save } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { addStaff, updateStaff, deleteStaff } from "@/lib/staff.functions";
+import { addStaff, updateStaff, deleteStaff, getStaffInviteCode, updateStaffInviteCode } from "@/lib/staff.functions";
 import { ConfirmDelete } from "./ConfirmDelete";
 import { AdminCard } from "./shared";
 
@@ -82,12 +82,30 @@ export function AdminStaff({ selfId }: { selfId: string }) {
   const add = useServerFn(addStaff);
   const upd = useServerFn(updateStaff);
   const del = useServerFn(deleteStaff);
+  const getCode = useServerFn(getStaffInviteCode);
+  const setCode = useServerFn(updateStaffInviteCode);
 
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [role, setRole] = useState("order_manager");
   const [perms, setPerms] = useState<Perm[]>(["orders", "kitchen"]);
   const [busy, setBusy] = useState(false);
+
+  // حالة كود الانضمام
+  const [currentCode, setCurrentCode] = useState("CLOUD10");
+  const [newCodeInput, setNewCodeInput] = useState("");
+  const [codeBusy, setCodeBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  // تحميل الكود الحالي
+  useEffect(() => {
+    getCode().then((res) => {
+      if (res?.ok && res.code) {
+        setCurrentCode(res.code);
+        setNewCodeInput(res.code);
+      }
+    }).catch(() => {});
+  }, []);
 
   const { data = [], isLoading } = useQuery({
     queryKey: ["admin", "staff"],
@@ -103,6 +121,30 @@ export function AdminStaff({ selfId }: { selfId: string }) {
       }));
     },
   });
+
+  async function handleSaveInviteCode() {
+    if (!newCodeInput.trim()) return toast.error("يرجى إدخال كود صحيح");
+    setCodeBusy(true);
+    try {
+      const res = await setCode({ data: { code: newCodeInput.trim() } });
+      if (!res.ok) {
+        return toast.error(res.error || "تعذر حفظ الكود الجديد");
+      }
+      setCurrentCode(res.code);
+      toast.success(`تم تحديث كود انضمام الموظفين إلى: ${res.code}`);
+    } catch {
+      toast.error("حدث خطأ أثناء حفظ كود الانضمام");
+    } finally {
+      setCodeBusy(false);
+    }
+  }
+
+  function handleCopyCode() {
+    navigator.clipboard.writeText(currentCode);
+    setCopied(true);
+    toast.success("تم نسخ كود الانضمام إلى الحافظة!");
+    setTimeout(() => setCopied(false), 2000);
+  }
 
   async function submit() {
     setBusy(true);
@@ -144,7 +186,55 @@ export function AdminStaff({ selfId }: { selfId: string }) {
 
   return (
     <div className="space-y-6">
-      <AdminCard title="إضافة موظف">
+      {/* بطاقة التحكم في كود انضمام الموظفين */}
+      <AdminCard title="كود انضمام الموظفين (رمز التفعيل السري)">
+        <div className="space-y-4">
+          <p className="text-sm text-muted-foreground leading-relaxed">
+            هذا هو الرمز الذي يُطلب من الموظف الجديد إدخاله عند إنشاء حسابه من صفحة الإدارة لربطه بالنظام تلقائياً وإعطائه صلاحيات المطبخ والطلبات. يمكنك تغييره هنا في أي وقت لضمان أمان النظام.
+          </p>
+
+          <div className="flex flex-wrap items-center gap-4 rounded-2xl border border-border bg-muted/40 p-4">
+            <div>
+              <span className="text-xs text-muted-foreground block mb-1">الكود الفعّال حالياً:</span>
+              <div className="flex items-center gap-2">
+                <span className="font-latin text-xl font-bold tracking-widest text-deep bg-card px-4 py-1.5 rounded-xl border border-border shadow-sm">
+                  {currentCode}
+                </span>
+                <Button variant="outline" size="sm" onClick={handleCopyCode} className="h-9 gap-1.5">
+                  {copied ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
+                  {copied ? "تم النسخ" : "نسخ الكود"}
+                </Button>
+              </div>
+            </div>
+          </div>
+
+          <div className="pt-2">
+            <label className="text-xs font-semibold text-muted-foreground block mb-1.5">
+              تغيير الكود إلى كود جديد:
+            </label>
+            <div className="flex flex-wrap items-center gap-2 max-w-md">
+              <Input
+                placeholder="مثال: CLOUD2026"
+                value={newCodeInput}
+                onChange={(e) => setNewCodeInput(e.target.value.toUpperCase())}
+                className="h-11 font-latin text-base font-bold tracking-wider uppercase flex-1"
+                dir="ltr"
+              />
+              <Button
+                onClick={handleSaveInviteCode}
+                disabled={codeBusy || !newCodeInput.trim() || newCodeInput.trim() === currentCode}
+                className="h-11 gap-1.5"
+              >
+                {codeBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                حفظ الكود الجديد
+              </Button>
+            </div>
+          </div>
+        </div>
+      </AdminCard>
+
+      {/* بطاقة إضافة موظف يدوياً */}
+      <AdminCard title="إضافة موظف يدوياً">
         <p className="mb-4 text-sm text-muted-foreground">
           يجب أن يكون الموظف قد أنشأ حساباً بهذا البريد من صفحة الإدارة أولاً. المالك (حساب المدير الأول) يملك كل الصلاحيات دائماً.
         </p>
@@ -188,6 +278,7 @@ export function AdminStaff({ selfId }: { selfId: string }) {
         </Button>
       </AdminCard>
 
+      {/* بطاقة قائمة الموظفين */}
       <AdminCard title={`الموظفون (${data.length})`}>
         {isLoading ? (
           <div className="py-8 flex justify-center">
