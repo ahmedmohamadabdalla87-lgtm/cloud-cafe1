@@ -4,7 +4,8 @@ import { Button } from "@/components/ui/button";
 import { useCart } from "@/lib/cart";
 import { useFavorites } from "@/lib/favorites";
 import { useState } from "react";
-import { formatPrice, type Product, type ProductOption } from "@/lib/site";
+import { useQuery } from "@tanstack/react-query";
+import { categoriesQuery, formatPrice, type Product, type ProductOption } from "@/lib/site";
 import { cn } from "@/lib/utils";
 import { ImagePlaceholder } from "./ui";
 import {
@@ -35,8 +36,27 @@ export function ProductCard({
   const [sugar, setSugar] = useState<string>("سكر وسط");
   const [customNote, setCustomNote] = useState("");
 
+  // جلب التصنيفات لمعرفة ما إذا كان المنتج مشروباً
+  const cats = useQuery(categoriesQuery);
+  const category = (cats.data ?? []).find((c) => c.id === product.category_id);
+
+  // التحقق هل المنتج يتبع تصنيف مشروبات أو اسمه يدل على مشروب
+  const isDrinkCategory = Boolean(
+    category &&
+      /مشروب|عصير|قهوة|شاي|موهيتو|شيك|drink|coffee|tea|juice|shake/i.test(
+        `${category.name} ${category.name_en ?? ""}`
+      )
+  );
+  const isDrinkName =
+    /قهوة|شاي|موهيتو|عصير|لاتيه|كابتشينو|اسبريسو|مكياتو|امريكانو|كركديه|نسكافيه|سحلب|هوت شوكليت|كود رد|سلاش|ايس|ميلك شيك/i.test(
+      product.name
+    );
+  const supportsSugar = isDrinkCategory || isDrinkName;
+
   const chosen = options.find((o) => o.id === sel) ?? null;
-  const minPrice = options.length ? Math.min(...options.map((o) => Number(o.price))) : Number(product.price);
+  const minPrice = options.length
+    ? Math.min(...options.map((o) => Number(o.price)))
+    : Number(product.price);
   const unavailable = !product.is_available;
   const favorited = isFavorite(product.id);
 
@@ -99,14 +119,18 @@ export function ProductCard({
             </span>
           )}
           {unavailable && (
-            <span className="rounded-full bg-deep/85 px-3 py-1 text-xs font-semibold text-deep-foreground">غير متوفر</span>
+            <span className="rounded-full bg-deep/85 px-3 py-1 text-xs font-semibold text-deep-foreground">
+              غير متوفر
+            </span>
           )}
         </div>
       </div>
 
       <div className="flex flex-1 flex-col gap-2 p-5">
         <h3 className="text-lg font-semibold text-deep dark:text-foreground">{product.name}</h3>
-        {product.description && <p className="line-clamp-2 text-sm text-muted-foreground">{product.description}</p>}
+        {product.description && (
+          <p className="line-clamp-2 text-sm text-muted-foreground">{product.description}</p>
+        )}
 
         {options.length > 0 && (
           <div className="flex flex-wrap gap-2 pt-1" role="radiogroup" aria-label="اختر الحجم">
@@ -144,7 +168,7 @@ export function ProductCard({
               size="icon"
               variant="outline"
               className="h-9 w-9 rounded-full"
-              title="تخصيص المشروب والإضافات"
+              title={supportsSugar ? "تخصيص المشروب والسكر" : "ملاحظات وإضافات خاصة"}
               disabled={unavailable}
               onClick={() => {
                 if (options.length && !chosen) {
@@ -168,40 +192,51 @@ export function ProductCard({
         </div>
       </div>
 
-      {/* نافذة تخصيص المشروب */}
+      {/* نافذة التخصيص */}
       <Dialog open={customizing} onOpenChange={setCustomizing}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>تخصيص: {product.name}</DialogTitle>
+            <DialogTitle>
+              {supportsSugar ? `تخصيص: ${product.name}` : `ملاحظات: ${product.name}`}
+            </DialogTitle>
           </DialogHeader>
 
           <div className="space-y-4 py-2">
-            <div className="space-y-2">
-              <Label>مستوى السكر</Label>
-              <div className="flex flex-wrap gap-2">
-                {SUGAR_LEVELS.map((lvl) => (
-                  <button
-                    key={lvl}
-                    type="button"
-                    onClick={() => setSugar(lvl)}
-                    className={cn(
-                      "rounded-full border px-3 py-1.5 text-xs font-semibold transition",
-                      sugar === lvl
-                        ? "border-deep bg-deep text-deep-foreground dark:border-sky dark:bg-sky dark:text-deep"
-                        : "border-border hover:bg-secondary"
-                    )}
-                  >
-                    {lvl}
-                  </button>
-                ))}
+            {/* يظهر خيار السكر فقط إذا كان المنتج مشروباً */}
+            {supportsSugar && (
+              <div className="space-y-2">
+                <Label>مستوى السكر</Label>
+                <div className="flex flex-wrap gap-2">
+                  {SUGAR_LEVELS.map((lvl) => (
+                    <button
+                      key={lvl}
+                      type="button"
+                      onClick={() => setSugar(lvl)}
+                      className={cn(
+                        "rounded-full border px-3 py-1.5 text-xs font-semibold transition",
+                        sugar === lvl
+                          ? "border-deep bg-deep text-deep-foreground dark:border-sky dark:bg-sky dark:text-deep"
+                          : "border-border hover:bg-secondary"
+                      )}
+                    >
+                      {lvl}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
 
             <div className="space-y-2">
-              <Label htmlFor="custom-notes">إضافات أو ملاحظات خاصة</Label>
+              <Label htmlFor="custom-notes">
+                {supportsSugar ? "إضافات أو ملاحظات خاصة" : "ملاحظات أو تعديلات على الطلب"}
+              </Label>
               <Input
                 id="custom-notes"
-                placeholder="مثال: حليب قليل الدسم، ثلج إضافي..."
+                placeholder={
+                  supportsSugar
+                    ? "مثال: حليب قليل الدسم، ثلج إضافي..."
+                    : "مثال: بدون بصل، حار، تسخين خفيف..."
+                }
                 value={customNote}
                 onChange={(e) => setCustomNote(e.target.value)}
               />
@@ -214,7 +249,12 @@ export function ProductCard({
             </Button>
             <Button
               onClick={() => {
-                const combined = [sugar, customNote.trim()].filter(Boolean).join(" — ");
+                // دمج السكر فقط إن كان المنتج مشروباً
+                const parts = [
+                  supportsSugar ? sugar : null,
+                  customNote.trim() || null,
+                ].filter(Boolean);
+                const combined = parts.join(" — ");
                 doAddToCart(combined);
               }}
             >
