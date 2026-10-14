@@ -13,6 +13,7 @@ import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+import { LanguageProvider, useLanguage } from "@/lib/language";
 import { CartProvider } from "@/lib/cart";
 import { FavoritesProvider } from "@/lib/favorites";
 import { SiteHeader } from "@/components/site/SiteHeader";
@@ -119,28 +120,43 @@ function RootShell({ children }: { children: ReactNode }) {
   );
 }
 
+function MainLayout() {
+  const { dir } = useLanguage();
+  const isAdmin = useRouterState({ select: (s) => s.location.pathname.startsWith("/admin") });
+
+  if (isAdmin) {
+    return (
+      <>
+        <Outlet />
+        <Toaster position="top-center" richColors dir="rtl" />
+      </>
+    );
+  }
+
+  return (
+    <div className="flex min-h-screen flex-col">
+      <SiteHeader />
+      <main className="flex-1">
+        <Outlet />
+      </main>
+      <SiteFooter />
+      <Toaster position="top-center" richColors dir={dir} />
+    </div>
+  );
+}
+
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
-  const isAdmin = useRouterState({ select: (s) => s.location.pathname.startsWith("/admin") });
 
   return (
     <QueryClientProvider client={queryClient}>
-      <CartProvider>
-        <FavoritesProvider>
-          {isAdmin ? (
-            <Outlet />
-          ) : (
-            <div className="flex min-h-screen flex-col">
-              <SiteHeader />
-              <main className="flex-1">
-                <Outlet />
-              </main>
-              <SiteFooter />
-            </div>
-          )}
-          <Toaster position="top-center" richColors dir="rtl" />
-        </FavoritesProvider>
-      </CartProvider>
+      <LanguageProvider>
+        <CartProvider>
+          <FavoritesProvider>
+            <MainLayout />
+          </FavoritesProvider>
+        </CartProvider>
+      </LanguageProvider>
     </QueryClientProvider>
   );
 }
