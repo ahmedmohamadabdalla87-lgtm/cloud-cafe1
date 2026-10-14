@@ -7,6 +7,18 @@ import { useLanguage } from "@/lib/language";
 import { Button } from "@/components/ui/button";
 import { Logo } from "./Logo";
 
+export const NAV = [
+  { to: "/", label: "الرئيسية" },
+  { to: "/about", label: "عن كلاود" },
+  { to: "/menu", label: "القائمة" },
+  { to: "/favorites", label: "المفضلة" },
+  { to: "/track", label: "الطلبات" },
+  { to: "/payment", label: "الدفع" },
+  { to: "/gallery", label: "معرض الصور" },
+  { to: "/location", label: "الموقع" },
+  { to: "/contact", label: "تواصل معنا" },
+] as const;
+
 export function SiteHeader() {
   const { count } = useCart();
   const { count: favCount } = useFavorites();
