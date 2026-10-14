@@ -1,26 +1,16 @@
 import { Link } from "@tanstack/react-router";
-import { Heart, Menu, Moon, ShoppingBag, Sun, X } from "lucide-react";
+import { Globe, Heart, Menu, Moon, ShoppingBag, Sun, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useCart } from "@/lib/cart";
 import { useFavorites } from "@/lib/favorites";
+import { useLanguage } from "@/lib/language";
 import { Button } from "@/components/ui/button";
 import { Logo } from "./Logo";
-
-export const NAV = [
-  { to: "/", label: "الرئيسية" },
-  { to: "/about", label: "عن كلاود" },
-  { to: "/menu", label: "القائمة" },
-  { to: "/favorites", label: "المفضلة" },
-  { to: "/track", label: "الطلبات" },
-  { to: "/payment", label: "الدفع" },
-  { to: "/gallery", label: "معرض الصور" },
-  { to: "/location", label: "الموقع" },
-  { to: "/contact", label: "تواصل معنا" },
-] as const;
 
 export function SiteHeader() {
   const { count } = useCart();
   const { count: favCount } = useFavorites();
+  const { lang, toggleLang } = useLanguage();
   const [open, setOpen] = useState(false);
   const [isDark, setIsDark] = useState(false);
 
@@ -39,6 +29,18 @@ export function SiteHeader() {
     localStorage.setItem("cloud-theme", next ? "dark" : "light");
   }
 
+  const navLinks = [
+    { to: "/", label: lang === "ar" ? "الرئيسية" : "Home" },
+    { to: "/about", label: lang === "ar" ? "عن كلاود" : "About" },
+    { to: "/menu", label: lang === "ar" ? "القائمة" : "Menu" },
+    { to: "/favorites", label: lang === "ar" ? "المفضلة" : "Favorites" },
+    { to: "/track", label: lang === "ar" ? "الطلبات" : "Orders" },
+    { to: "/payment", label: lang === "ar" ? "الدفع" : "Payment" },
+    { to: "/gallery", label: lang === "ar" ? "معرض الصور" : "Gallery" },
+    { to: "/location", label: lang === "ar" ? "الموقع" : "Location" },
+    { to: "/contact", label: lang === "ar" ? "تواصل معنا" : "Contact" },
+  ] as const;
+
   return (
     <header className="sticky top-0 z-40 border-b border-border/60 bg-background/80 backdrop-blur-xl">
       <div className="container-site grid h-18 grid-cols-[minmax(0,1fr)_auto] items-center gap-4 py-3 lg:flex lg:justify-between">
@@ -47,7 +49,7 @@ export function SiteHeader() {
         </Link>
 
         <nav className="hidden items-center gap-1 lg:flex" aria-label="التنقل الرئيسي">
-          {NAV.map((n) => (
+          {navLinks.map((n) => (
             <Link
               key={n.to}
               to={n.to}
@@ -61,6 +63,17 @@ export function SiteHeader() {
         </nav>
 
         <div className="flex shrink-0 items-center gap-2">
+          {/* زر تبديل اللغة */}
+          <button
+            onClick={toggleLang}
+            title={lang === "ar" ? "Switch to English" : "التحويل إلى العربية"}
+            aria-label="تبديل اللغة"
+            className="flex h-11 items-center gap-1.5 px-3 rounded-full border border-border bg-card text-foreground transition hover:bg-secondary cursor-pointer text-xs font-bold"
+          >
+            <Globe className="h-4 w-4 text-sky" />
+            <span>{lang === "ar" ? "EN" : "عربي"}</span>
+          </button>
+
           {/* زر التبديل الليلي/النهاري */}
           <button
             onClick={toggleTheme}
@@ -73,7 +86,7 @@ export function SiteHeader() {
           {/* زر المفضلة */}
           <Link
             to="/favorites"
-            aria-label={`المفضلة (${favCount})`}
+            aria-label={lang === "ar" ? `المفضلة (${favCount})` : `Favorites (${favCount})`}
             className="relative grid h-11 w-11 place-items-center rounded-full border border-border bg-card transition hover:bg-secondary"
           >
             <Heart className="h-5 w-5 text-red-500" />
@@ -87,7 +100,7 @@ export function SiteHeader() {
           {/* زر السلة */}
           <Link
             to="/cart"
-            aria-label={`السلة (${count})`}
+            aria-label={lang === "ar" ? `السلة (${count})` : `Cart (${count})`}
             className="relative grid h-11 w-11 place-items-center rounded-full border border-border bg-card transition hover:bg-secondary"
           >
             <ShoppingBag className="h-5 w-5" />
@@ -99,7 +112,7 @@ export function SiteHeader() {
           </Link>
 
           <Button asChild className="hidden sm:inline-flex">
-            <Link to="/menu">اطلب الآن</Link>
+            <Link to="/menu">{lang === "ar" ? "اطلب الآن" : "Order Now"}</Link>
           </Button>
 
           <button
@@ -116,7 +129,7 @@ export function SiteHeader() {
       {open && (
         <nav className="border-t border-border bg-background lg:hidden animate-rise" aria-label="قائمة الجوال">
           <div className="container-site grid gap-1 py-4">
-            {NAV.map((n) => (
+            {navLinks.map((n) => (
               <Link
                 key={n.to}
                 to={n.to}
@@ -129,7 +142,9 @@ export function SiteHeader() {
               </Link>
             ))}
             <Button asChild size="lg" className="mt-2">
-              <Link to="/menu" onClick={() => setOpen(false)}>اطلب الآن</Link>
+              <Link to="/menu" onClick={() => setOpen(false)}>
+                {lang === "ar" ? "اطلب الآن" : "Order Now"}
+              </Link>
             </Button>
           </div>
         </nav>
