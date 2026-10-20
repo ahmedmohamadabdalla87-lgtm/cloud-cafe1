@@ -45,65 +45,67 @@ export function SiteHeader() {
     { to: "/", label: lang === "ar" ? "الرئيسية" : "Home" },
     { to: "/about", label: lang === "ar" ? "عن كلاود" : "About" },
     { to: "/menu", label: lang === "ar" ? "القائمة" : "Menu" },
-    { to: "/favorites", label: lang === "ar" ? "المفضلة" : "Favorites" },
     { to: "/track", label: lang === "ar" ? "الطلبات" : "Orders" },
     { to: "/payment", label: lang === "ar" ? "الدفع" : "Payment" },
-    { to: "/gallery", label: lang === "ar" ? "معرض الصور" : "Gallery" },
+    { to: "/gallery", label: lang === "ar" ? "المعرض" : "Gallery" },
     { to: "/location", label: lang === "ar" ? "الموقع" : "Location" },
-    { to: "/contact", label: lang === "ar" ? "تواصل معنا" : "Contact" },
+    { to: "/contact", label: lang === "ar" ? "تواصل" : "Contact" },
   ] as const;
 
   return (
-    <header className="sticky top-0 z-40 border-b border-border/60 bg-background/80 backdrop-blur-xl">
-      <div className="container-site grid h-18 grid-cols-[minmax(0,1fr)_auto] items-center gap-4 py-3 lg:flex lg:justify-between">
-        <Link to="/" className="min-w-0" onClick={() => setOpen(false)}>
+    <header className="sticky top-0 z-40 border-b border-border/60 bg-background/85 backdrop-blur-xl">
+      <div className="container-site flex h-15 items-center justify-between gap-2 py-2">
+        {/* الشعار */}
+        <Link to="/" className="shrink-0" onClick={() => setOpen(false)}>
           <Logo />
         </Link>
 
-        <nav className="hidden items-center gap-1 lg:flex" aria-label="التنقل الرئيسي">
+        {/* روابط التنقل في الشاشات الكبيرة - ملمومة ومرتبة */}
+        <nav className="hidden items-center gap-0.5 xl:gap-1 lg:flex" aria-label="التنقل الرئيسي">
           {navLinks.map((n) => (
             <Link
               key={n.to}
               to={n.to}
               activeOptions={{ exact: n.to === "/" }}
-              className="rounded-full px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
-              activeProps={{ className: "bg-secondary text-secondary-foreground" }}
+              className="rounded-full px-2.5 py-1.5 text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground hover:bg-secondary/60 xl:text-[13px]"
+              activeProps={{ className: "bg-secondary text-secondary-foreground font-bold" }}
             >
               {n.label}
             </Link>
           ))}
         </nav>
 
-        <div className="flex shrink-0 items-center gap-2">
+        {/* أدوات التحكم السريعة - مصغرة وأنيقة */}
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           {/* زر تبديل اللغة */}
           <button
             onClick={toggleLang}
             title={lang === "ar" ? "Switch to English" : "التحويل إلى العربية"}
             aria-label="تبديل اللغة"
-            className="flex h-11 items-center gap-1.5 px-3 rounded-full border border-border bg-card text-foreground transition hover:bg-secondary cursor-pointer text-xs font-bold"
+            className="flex h-9 items-center gap-1 px-2.5 rounded-full border border-border bg-card text-foreground transition hover:bg-secondary cursor-pointer text-xs font-bold"
           >
-            <Globe className="h-4 w-4 text-sky" />
+            <Globe className="h-3.5 w-3.5 text-sky" />
             <span>{lang === "ar" ? "EN" : "عربي"}</span>
           </button>
 
-          {/* زر التبديل الليلي/النهاري */}
+          {/* زر الوضع الليلي/النهاري */}
           <button
             onClick={toggleTheme}
             aria-label={isDark ? "التحويل للوضع النهاري" : "التحويل للوضع الليلي"}
-            className="grid h-11 w-11 place-items-center rounded-full border border-border bg-card text-foreground transition hover:bg-secondary cursor-pointer"
+            className="grid h-9 w-9 place-items-center rounded-full border border-border bg-card text-foreground transition hover:bg-secondary cursor-pointer"
           >
-            {isDark ? <Sun className="h-5 w-5 text-amber-400" /> : <Moon className="h-5 w-5 text-deep" />}
+            {isDark ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4 text-deep" />}
           </button>
 
           {/* زر المفضلة */}
           <Link
             to="/favorites"
             aria-label={lang === "ar" ? `المفضلة (${favCount})` : `Favorites (${favCount})`}
-            className="relative grid h-11 w-11 place-items-center rounded-full border border-border bg-card transition hover:bg-secondary"
+            className="relative grid h-9 w-9 place-items-center rounded-full border border-border bg-card transition hover:bg-secondary"
           >
-            <Heart className="h-5 w-5 text-red-500" />
+            <Heart className="h-4 w-4 text-red-500" />
             {favCount > 0 && (
-              <span className="absolute -top-1 -left-1 grid h-5 min-w-5 place-items-center rounded-full bg-red-500 px-1 text-[11px] font-bold text-white">
+              <span className="absolute -top-1 -left-1 grid h-4 min-w-4 place-items-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">
                 {favCount}
               </span>
             )}
@@ -113,47 +115,50 @@ export function SiteHeader() {
           <Link
             to="/cart"
             aria-label={lang === "ar" ? `السلة (${count})` : `Cart (${count})`}
-            className="relative grid h-11 w-11 place-items-center rounded-full border border-border bg-card transition hover:bg-secondary"
+            className="relative grid h-9 w-9 place-items-center rounded-full border border-border bg-card transition hover:bg-secondary"
           >
-            <ShoppingBag className="h-5 w-5" />
+            <ShoppingBag className="h-4 w-4" />
             {count > 0 && (
-              <span className="absolute -top-1 -left-1 grid h-5 min-w-5 place-items-center rounded-full bg-coffee px-1 text-[11px] font-bold text-deep-foreground">
+              <span className="absolute -top-1 -left-1 grid h-4 min-w-4 place-items-center rounded-full bg-coffee px-1 text-[10px] font-bold text-deep-foreground">
                 {count}
               </span>
             )}
           </Link>
 
-          <Button asChild className="hidden sm:inline-flex">
+          {/* زر اطلب الآن المصغر */}
+          <Button asChild size="sm" className="hidden sm:inline-flex h-9 rounded-full px-3.5 text-xs">
             <Link to="/menu">{lang === "ar" ? "اطلب الآن" : "Order Now"}</Link>
           </Button>
 
+          {/* زر القائمة للموبايل */}
           <button
-            className="grid h-11 w-11 place-items-center rounded-full border border-border bg-card lg:hidden"
+            className="grid h-9 w-9 place-items-center rounded-full border border-border bg-card lg:hidden"
             onClick={() => setOpen((v) => !v)}
             aria-label="القائمة"
             aria-expanded={open}
           >
-            {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            {open ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </button>
         </div>
       </div>
 
+      {/* قائمة الجوال المنسدلة */}
       {open && (
         <nav className="border-t border-border bg-background lg:hidden animate-rise" aria-label="قائمة الجوال">
-          <div className="container-site grid gap-1 py-4">
-            {navLinks.map((n) => (
+          <div className="container-site grid gap-1 py-3">
+            {NAV.map((n) => (
               <Link
                 key={n.to}
                 to={n.to}
                 onClick={() => setOpen(false)}
                 activeOptions={{ exact: n.to === "/" }}
-                className="rounded-xl px-4 py-3 text-base font-medium hover:bg-secondary"
-                activeProps={{ className: "bg-secondary text-secondary-foreground" }}
+                className="rounded-xl px-4 py-2.5 text-sm font-medium hover:bg-secondary"
+                activeProps={{ className: "bg-secondary text-secondary-foreground font-bold" }}
               >
                 {n.label}
               </Link>
             ))}
-            <Button asChild size="lg" className="mt-2">
+            <Button asChild size="sm" className="mt-2 h-10 w-full rounded-xl">
               <Link to="/menu" onClick={() => setOpen(false)}>
                 {lang === "ar" ? "اطلب الآن" : "Order Now"}
               </Link>
