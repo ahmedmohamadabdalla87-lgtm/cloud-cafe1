@@ -106,6 +106,39 @@ export function AdminOrders({ canDelete = false }: { canDelete?: boolean }) {
     };
   }, [qc]);
 
+  async function toggleOrderDetails(order: { id: string; order_number: string }) {
+    if (openId === order.id) {
+      setOpenId(null);
+      return;
+    }
+
+    setOpenId(order.id);
+
+    try {
+      const { data: authData, error: authError } = await supabase.auth.getUser();
+      const user = authData?.user;
+
+      if (authError || !user) return;
+
+      const { error } = await supabase.from("activity_log").insert({
+        actor_id: user.id,
+        actor_email: user.email ?? null,
+        action: "فتح تفاصيل الطلب",
+        entity: "order",
+        entity_id: order.id,
+        details: {
+          order: order.order_number,
+        },
+      });
+
+      if (error) {
+        console.error("تعذر تسجيل مشاهدة الطلب:", error.message);
+      }
+    } catch (error) {
+      console.error("تعذر تسجيل مشاهدة الطلب:", error);
+    }
+  }
+
   async function setStatus(id: string, status: OrderStatus) {
     const { error } = await supabase.from("orders").update({ status }).eq("id", id);
     if (error) return toast.error("تعذر تحديث الحالة");
@@ -169,7 +202,7 @@ export function AdminOrders({ canDelete = false }: { canDelete?: boolean }) {
           {list.map((o) => (
             <div key={o.id} className="rounded-2xl border border-border">
               <button
-                onClick={() => setOpenId(openId === o.id ? null : o.id)}
+                onClick={() => void toggleOrderDetails({ id: o.id, order_number: o.order_number })}
                 className="grid w-full gap-2 p-4 text-right sm:grid-cols-[140px_1fr_auto] sm:items-center"
               >
                 <span dir="ltr" className="text-left font-latin font-semibold text-deep sm:text-right">
