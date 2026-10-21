@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Coffee, LayoutGrid, Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { ProductCard } from "@/components/site/ProductCard";
 import { EmptyState, PageHero } from "@/components/site/ui";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -60,6 +60,16 @@ function MenuPage() {
   const [active, setActive] = useState<string | null>(null);
   const [q, setQ] = useState("");
 
+  useEffect(() => {
+    if (!active) return;
+    const frame = window.requestAnimationFrame(() => {
+      document
+        .getElementById("menu-category-heading")
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [active]);
+
   const norm = (t: string) => t.toLowerCase().replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").trim();
   const nq = norm(q);
   const optsFor = (id: string) => (opts.data ?? []).filter((o) => o.product_id === id);
@@ -113,7 +123,10 @@ function MenuPage() {
               <Button variant="outline" className="rounded-full" onClick={() => setActive(null)}>
                 <ArrowRight /> كل التصنيفات
               </Button>
-              <h2 className="font-display text-2xl font-bold text-deep md:text-3xl">
+              <h2
+                id="menu-category-heading"
+                className="scroll-mt-24 font-display text-2xl font-bold text-deep md:text-3xl"
+              >
                 {activeCategory.name}
               </h2>
             </div>
@@ -154,7 +167,7 @@ function MenuPage() {
           </EmptyState>
         ) : (
           <div className="grid gap-4">
-            {/* بطاقة تصنيف "الكل" المضافة */}
+            {/* بطاقة تصنيف "الكل" */}
             <button
               onClick={() => setActive("all")}
               className="group relative flex h-20 w-full items-center gap-3 overflow-hidden rounded-3xl bg-gradient-to-r from-coffee/90 via-deep to-deep px-5 text-right shadow-soft transition hover:-translate-y-0.5 hover:shadow-float focus-visible:outline-2 focus-visible:outline-sky md:h-24"
