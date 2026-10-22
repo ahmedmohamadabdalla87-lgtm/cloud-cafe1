@@ -64,7 +64,7 @@ export const settingsQuery = queryOptions({
       const res = data ?? DEFAULT_SETTINGS;
       setLocalCache("settings", res);
       return res;
-    } catch (err) {
+    } catch {
       const cached = getLocalCache<Settings | null>("settings", null);
       if (cached) return cached;
       return DEFAULT_SETTINGS;
@@ -85,7 +85,7 @@ export const categoriesQuery = queryOptions({
       if (error) throw error;
       setLocalCache("categories", data ?? []);
       return data ?? [];
-    } catch (err) {
+    } catch {
       return getLocalCache<Category[]>("categories", []);
     }
   },
@@ -105,7 +105,7 @@ export const productsQuery = queryOptions({
       if (error) throw error;
       setLocalCache("products", data ?? []);
       return data ?? [];
-    } catch (err) {
+    } catch {
       return getLocalCache<Product[]>("products", []);
     }
   },
@@ -126,7 +126,7 @@ export const optionsQuery = queryOptions({
       if (error) throw error;
       setLocalCache("product_options", data ?? []);
       return data ?? [];
-    } catch (err) {
+    } catch {
       return getLocalCache<ProductOption[]>("product_options", []);
     }
   },
@@ -147,7 +147,7 @@ export const banksQuery = queryOptions({
       if (error) throw error;
       setLocalCache("banks", data ?? []);
       return data ?? [];
-    } catch (err) {
+    } catch {
       return getLocalCache<BankAccount[]>("banks", []);
     }
   },
@@ -161,7 +161,7 @@ export const galleryQuery = queryOptions({
       if (error) throw error;
       setLocalCache("gallery", data ?? []);
       return data ?? [];
-    } catch (err) {
+    } catch {
       return getLocalCache<GalleryItem[]>("gallery", []);
     }
   },
@@ -179,7 +179,7 @@ export const reviewsQuery = queryOptions({
       if (error) throw error;
       setLocalCache("reviews", data ?? []);
       return data ?? [];
-    } catch (err) {
+    } catch {
       return getLocalCache<Review[]>("reviews", []);
     }
   },
@@ -195,8 +195,31 @@ export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   new: "جديد",
   awaiting_payment: "بانتظار الدفع",
   awaiting_verification: "بانتظار التحقق من الإيصال",
-  in_preparation: "قيد التجهيز",
+  payment_confirmed: "تم تأكيد الدفع",
+  preparing: "قيد التجهيز",
   ready: "جاهز للاستلام",
   completed: "مكتمل",
-  canceled: "ملغي",
+  cancelled: "ملغي",
 };
+
+export const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
+  unpaid: "غير مدفوع",
+  pending_review: "قيد المراجعة",
+  confirmed: "مؤكد",
+  rejected: "مرفوض",
+};
+
+export const ORDER_TYPE_LABELS: Record<OrderType, string> = {
+  dine_in: "داخل الكافيه",
+  takeaway: "سفري",
+  delivery: "توصيل",
+};
+
+export function whatsappLink(phone: string, text?: string) {
+  const clean = phone.replace(/[^\d]/g, "");
+  return text ? `https://wa.me/${clean}?text=${encodeURIComponent(text)}` : `https://wa.me/${clean}`;
+}
+
+export function telLink(phone: string) {
+  return `tel:${phone.replace(/\s/g, "")}`;
+}
