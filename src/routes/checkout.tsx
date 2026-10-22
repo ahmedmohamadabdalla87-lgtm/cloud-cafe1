@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Loader2 } from "lucide-react";
+import { Loader2, WifiOff } from "lucide-react";
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,7 @@ import { useCart } from "@/lib/cart";
 import { createOrder } from "@/lib/orders.functions";
 import { DEFAULT_SETTINGS, formatPrice, ORDER_TYPE_LABELS, ORDER_TYPES_ALLOWED, settingsQuery, type OrderType } from "@/lib/site";
 import { cn } from "@/lib/utils";
+import { useOnline } from "@/hooks/use-online";
 
 export const Route = createFileRoute("/checkout")({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -29,6 +30,7 @@ export const Route = createFileRoute("/checkout")({
 });
 
 function Checkout() {
+  const isOnline = useOnline();
   const { table: urlTable } = Route.useSearch();
   const { items, subtotal, discount, total, promo, clear } = useCart();
   const { data: s = DEFAULT_SETTINGS } = useQuery(settingsQuery);
@@ -61,6 +63,11 @@ function Checkout() {
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (!isOnline) {
+      toast.error("لا يمكن إرسال الطلب بدون اتصال بالإنترنت");
+      return;
+    }
+
     const f = new FormData(e.currentTarget);
     const v = (k: string) => String(f.get(k) ?? "").trim();
     const errs: { name?: string; phone?: string } = {};
@@ -71,7 +78,6 @@ function Checkout() {
     setErrors(errs);
     if (Object.keys(errs).length) return;
 
-    // فحص ذاكرة الجهاز لمنع استخدام الكوبون أكثر من مرة من نفس الجهاز
     if (promo?.code) {
       try {
         const usedPromos: string[] = JSON.parse(localStorage.getItem("cloud-used-promos") || "[]");
@@ -101,7 +107,6 @@ function Checkout() {
         return;
       }
 
-      // حفظ الكود في ذاكرة الجهاز بعد نجاح الطلب
       if (promo?.code) {
         try {
           const used: string[] = JSON.parse(localStorage.getItem("cloud-used-promos") || "[]");
@@ -114,10 +119,12 @@ function Checkout() {
 
       clear();
       toast.success("تم إرسال الطلب بنجاح");
-      sessionStorage.setItem("cloud-last-order", JSON.stringify({ n: res.order_number, p: v("phone"), name: v("name"), t: res.total }));
-      navigate({ to: "/payment", search: { order: res.order_number } });
-    } catch {
-      toast.error("تعذر إرسال الطلب، تحقق من البيانات وحاول مجدداً");
+      navigate({
+        to: "/payment",
+        search: { orderId: res.order.id, trackToken: res.order.track_token },
+      });
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "تعذر إرسال الطلب");
     } finally {
       setBusy(false);
     }
@@ -125,95 +132,123 @@ function Checkout() {
 
   return (
     <>
-      <PageHero title="إتمام الطلب" />
-      <section className="container-site grid gap-8 py-12 lg:grid-cols-[1fr_360px]">
-        <form onSubmit={onSubmit} className="space-y-6 rounded-3xl border border-border bg-card p-6 shadow-soft md:p-8" noValidate>
-          <div className="grid gap-5 sm:grid-cols-2">
-            <Field label="الاسم الكامل" error={errors.name}>
-              <Input name="name" className="h-12" maxLength={80} autoComplete="name" required />
-            </Field>
-            <Field label="رقم الهاتف" error={errors.phone}>
-              <Input name="phone" className="h-12" dir="ltr" inputMode="tel" maxLength={20} autoComplete="tel" placeholder="+249 ..." required />
-            </Field>
+      <PageHero title="إتمام الطلب" subtitle="الخطوة الأخيرة لتأكيد طلبك" />
+      <section className="container-site py-8">
+        {!isOnline && (
+          <div className="mb-6 flex items-center gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-amber-800 dark:text-amber-200">
+            <WifiOff className="h-5 w-5 shrink-0" />
+            <p className="text-sm font-medium">أنت حالياً بدون اتصال بالإنترنت. يرجى الاتصال بالشبكة لتتمكن من إرسال الطلب.</p>
           </div>
+        )}
+        <div className="grid gap-8 lg:grid-cols-[1fr_380px]">
+          <form onSubmit={onSubmit} className="space-y-6">
+            <div className="card-site p-6 space-y-4">
+              <h2 className="font-display text-xl">بيانات الاستلام</h2>
 
-          <div>
-            <Label className="mb-3 block">نوع الطلب</Label>
-            <div className="grid grid-cols-2 gap-3">
-              {ORDER_TYPES_ALLOWED.map((k) => (
-                <button
-                  type="button"
-                  key={k}
-                  onClick={() => setType(k)}
-                  className={cn(
-                    "h-14 rounded-2xl border text-sm font-semibold transition",
-                    type === k ? "border-deep bg-deep text-deep-foreground" : "border-border bg-background hover:bg-secondary",
-                  )}
-                >
-                  {ORDER_TYPE_LABELS[k]}
-                </button>
+              <div>
+                <Label>نوع الطلب</Label>
+                <div className="mt-2 grid grid-cols-2 gap-3">
+                  {ORDER_TYPES_ALLOWED.map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => setType(t)}
+                      className={cn(
+                        "rounded-xl border p-3 text-sm font-medium transition",
+                        type === t ? "border-primary bg-primary/10 text-primary font-bold" : "border-border hover:bg-muted"
+                      )}
+                    >
+                      {ORDER_TYPE_LABELS[t]}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {type === "dine_in" && (
+                <div>
+                  <Label htmlFor="tableNumber">
+                    رقم الطاولة <span className="text-xs text-muted-foreground font-normal">(اختياري)</span>
+                  </Label>
+                  <Input
+                    id="tableNumber"
+                    name="tableNumber"
+                    value={tableNumber}
+                    onChange={(e) => setTableNumber(e.target.value)}
+                    placeholder="مثال: 5"
+                    className="mt-1"
+                  />
+                </div>
+              )}
+
+              <div>
+                <Label htmlFor="name">الاسم الكامل *</Label>
+                <Input id="name" name="name" required placeholder="أدخل اسمك" className="mt-1" />
+                {errors.name && <p className="mt-1 text-xs text-destructive">{errors.name}</p>}
+              </div>
+
+              <div>
+                <Label htmlFor="phone">رقم الهاتف *</Label>
+                <Input id="phone" name="phone" type="tel" required placeholder="09xxxxxxxx" dir="ltr" className="mt-1 text-right" />
+                {errors.phone && <p className="mt-1 text-xs text-destructive">{errors.phone}</p>}
+              </div>
+
+              <div>
+                <Label htmlFor="notes">ملاحظات إضافية (اختياري)</Label>
+                <Textarea id="notes" name="notes" placeholder="أي تفضيلات خاصة بالطلب..." className="mt-1" />
+              </div>
+            </div>
+
+            <Button type="submit" size="lg" className="w-full text-base" disabled={busy || !isOnline}>
+              {!isOnline ? (
+                <>
+                  <WifiOff className="ml-2 h-4 w-4" />
+                  يلزم الاتصال بالإنترنت لتأكيد الطلب
+                </>
+              ) : busy ? (
+                <>
+                  <Loader2 className="ml-2 h-4 w-4 animate-spin" />
+                  جارٍ تأكيد الطلب...
+                </>
+              ) : (
+                `تأكيد الطلب (${formatPrice(total, s.currency)})`
+              )}
+            </Button>
+          </form>
+
+          <aside className="card-site h-fit p-6 space-y-4">
+            <h3 className="font-display text-lg">ملخص الطلب ({items.reduce((n, i) => n + i.quantity, 0)})</h3>
+            <div className="divide-y divide-border text-sm max-h-[300px] overflow-y-auto">
+              {items.map((i) => (
+                <div key={i.productId + (i.optionId ?? "")} className="py-2.5 flex justify-between gap-3">
+                  <div>
+                    <p className="font-medium">{i.name}</p>
+                    {i.optionName && <p className="text-xs text-muted-foreground">{i.optionName}</p>}
+                    <p className="text-xs text-muted-foreground">الكمية: {i.quantity}</p>
+                  </div>
+                  <p className="font-semibold">{formatPrice(i.price * i.quantity, s.currency)}</p>
+                </div>
               ))}
             </div>
-          </div>
 
-          {type === "dine_in" && (
-            <Field label="رقم الطاولة (اختياري)">
-              <Input
-                value={tableNumber}
-                onChange={(e) => setTableNumber(e.target.value)}
-                placeholder="أدخل رقم الطاولة إن وُجد (أو عبر الباركود)"
-                className="h-12 font-semibold"
-              />
-            </Field>
-          )}
-
-          <Field label="ملاحظات (اختياري)">
-            <Textarea name="notes" rows={3} maxLength={500} placeholder="أي تعليمات خاصة بالطلب..." />
-          </Field>
-
-          <Button type="submit" size="lg" className="w-full" disabled={busy}>
-            {busy && <Loader2 className="animate-spin" />} تأكيد الطلب والمتابعة للدفع
-          </Button>
-        </form>
-
-        <aside className="h-fit rounded-3xl border border-border bg-card p-6 shadow-soft">
-          <h2 className="mb-4 text-lg font-semibold text-deep">ملخص الطلب</h2>
-          <ul className="space-y-2 text-sm">
-            {items.map((i) => (
-              <li key={i.key} className="flex justify-between gap-3">
-                <span className="min-w-0 truncate">{i.name}{i.optionName ? ` (${i.optionName})` : ""} × {i.quantity}</span>
-                <span className="shrink-0">{formatPrice(i.price * i.quantity, s.currency)}</span>
-              </li>
-            ))}
-          </ul>
-          <div className="mt-4 space-y-2 border-t border-border pt-4 text-sm">
-            <div className="flex justify-between text-muted-foreground">
-              <span>المجموع الفرعي</span>
-              <span>{formatPrice(subtotal, s.currency)}</span>
-            </div>
-            {discount > 0 && (
-              <div className="flex justify-between font-semibold text-emerald-600">
-                <span>الخصم {promo?.code ? `(${promo.code})` : ""}</span>
-                <span>- {formatPrice(discount, s.currency)}</span>
+            <div className="border-t border-border pt-3 space-y-2 text-sm">
+              <div className="flex justify-between text-muted-foreground">
+                <span>المجموع الفرعي</span>
+                <span>{formatPrice(subtotal, s.currency)}</span>
               </div>
-            )}
-            <div className="flex justify-between border-t border-border pt-2 text-lg font-bold text-deep">
-              <span>الإجمالي</span>
-              <span>{formatPrice(total, s.currency)}</span>
+              {discount > 0 && (
+                <div className="flex justify-between text-emerald-600 font-medium">
+                  <span>الخصم {promo?.code ? `(${promo.code})` : ""}</span>
+                  <span>-{formatPrice(discount, s.currency)}</span>
+                </div>
+              )}
+              <div className="flex justify-between text-base font-bold pt-2 border-t border-border">
+                <span>الإجمالي النهائي</span>
+                <span className="text-primary">{formatPrice(total, s.currency)}</span>
+              </div>
             </div>
-          </div>
-        </aside>
+          </aside>
+        </div>
       </section>
     </>
-  );
-}
-
-export function Field({ label, error, children }: { label: string; error?: string | undefined; children: React.ReactNode }) {
-  return (
-    <div className="space-y-2">
-      <Label>{label}</Label>
-      {children}
-      {error && <p className="text-sm text-destructive">{error}</p>}
-    </div>
   );
 }
