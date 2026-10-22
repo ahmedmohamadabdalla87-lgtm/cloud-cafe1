@@ -20,6 +20,7 @@ import { SiteHeader } from "@/components/site/SiteHeader";
 import { SiteFooter } from "@/components/site/SiteFooter";
 import { Toaster } from "@/components/ui/sonner";
 import { OfflineBanner } from "@/components/OfflineBanner";
+import { categoriesQuery, optionsQuery, productsQuery, settingsQuery } from "@/lib/site";
 
 function NotFoundComponent() {
   return (
@@ -46,7 +47,7 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
     <div className="flex min-h-[60vh] items-center justify-center px-4">
       <div className="max-w-md text-center">
         <h1 className="text-xl font-semibold text-deep">تعذر تحميل الصفحة</h1>
-        <p className="mt-2 text-sm text-muted-foreground">حدث خطأ غير متوقع. حاول مرة أخرى.</p>
+        <p className="mt-2 text-sm text-muted-foreground">حدث خطأ أو قد تكون غير متصل بالإنترنت.</p>
         <button
           onClick={() => {
             router.invalidate();
@@ -123,8 +124,20 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function MainLayout() {
   const { dir } = useLanguage();
+  const router = useRouter();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const isAdmin = pathname.startsWith("/admin");
+
+  // تحميل مسبق للمسارات الأساسية لكي تعمل حتى عند انقطاع الإنترنت
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      router.preloadRoute({ to: "/menu" });
+      router.preloadRoute({ to: "/cart" });
+      router.preloadRoute({ to: "/favorites" });
+      router.preloadRoute({ to: "/" });
+    } catch {}
+  }, [router]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -157,6 +170,20 @@ function MainLayout() {
   );
 }
 
+function PrefetchInitialData() {
+  const { queryClient } = Route.useRouteContext();
+
+  useEffect(() => {
+    // جلب وحفظ بيانات القائمة والإعدادات في الخلفية محلياً
+    queryClient.prefetchQuery(settingsQuery);
+    queryClient.prefetchQuery(categoriesQuery);
+    queryClient.prefetchQuery(productsQuery);
+    queryClient.prefetchQuery(optionsQuery);
+  }, [queryClient]);
+
+  return null;
+}
+
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
 
@@ -165,6 +192,7 @@ function RootComponent() {
       <LanguageProvider>
         <CartProvider>
           <FavoritesProvider>
+            <PrefetchInitialData />
             <MainLayout />
           </FavoritesProvider>
         </CartProvider>
