@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import {
-  BarChart3, Image, Landmark, Loader2, LogOut, MessageSquareQuote, Receipt, Settings, ShoppingCart, Tags, UtensilsCrossed, Menu as MenuIcon, X, Users, History, ChefHat, Percent, TrendingUp,
+  BarChart3, Image, Landmark, Loader2, LogOut, MessageSquareQuote, Receipt, Settings, ShoppingCart, Tags, UtensilsCrossed, Menu as MenuIcon, X, Users, History, ChefHat, Percent, TrendingUp, WifiOff, RefreshCw,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -26,6 +26,7 @@ import { AdminLogs } from "@/components/admin/Logs";
 import { AdminKitchen } from "@/components/admin/Kitchen";
 import { AdminDiscounts } from "@/components/admin/Discounts";
 import { registerStaffWithInviteCode } from "@/lib/staff.functions";
+import { useOnline } from "@/hooks/use-online";
 
 export const Route = createFileRoute("/admin")({
   ssr: false,
@@ -61,6 +62,7 @@ const TABS = [
 type Tab = (typeof TABS)[number]["id"];
 
 function AdminPage() {
+  const isOnline = useOnline();
   const [session, setSession] = useState<Session | null>(null);
   const [ready, setReady] = useState(false);
   const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
@@ -85,266 +87,266 @@ function AdminPage() {
       const { data: staff } = await supabase.rpc("is_staff", { _uid: uid });
       if (!staff) { setIsAdmin(false); return; }
       const { data: p } = await supabase.from("staff_permissions").select("permission").eq("user_id", uid);
-      setPerms((p ?? []).map((x) => x.permission));
+      setPerms((p ?? []).map((x: { permission: string }) => x.permission));
       setIsAdmin(true);
     })();
-  }, [session?.user.id]);
+  }, [session]);
 
-  if (!ready || (session && isAdmin === null))
-    return <div className="grid min-h-screen place-items-center"><Loader2 className="h-8 w-8 animate-spin text-sky" /></div>;
-  if (!session) return <Login />;
-  if (!isAdmin)
+  const [activeTab, setActiveTab] = useState<Tab>("overview");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const qc = useQueryClient();
+
+  if (!isOnline) {
     return (
-      <div className="grid min-h-screen place-items-center bg-gradient-sky p-6 text-center">
-        <div className="max-w-sm rounded-3xl bg-card p-8 shadow-float">
-          <h1 className="text-2xl font-bold text-deep">غير مصرح</h1>
-          <p className="mt-2 text-sm text-muted-foreground">هذا الحساب لا يملك صلاحيات الإدارة.</p>
-          <Button className="mt-6" onClick={() => supabase.auth.signOut()}>تسجيل الخروج</Button>
+      <div className="flex min-h-screen flex-col items-center justify-center p-6 text-center bg-background">
+        <div className="rounded-full bg-destructive/10 p-5 text-destructive mb-4 shadow-sm">
+          <WifiOff className="h-10 w-10 animate-bounce" />
         </div>
+        <h1 className="font-display text-2xl font-bold">لا يوجد اتصال بالإنترنت</h1>
+        <p className="mt-2 max-w-md text-sm text-muted-foreground leading-relaxed">
+          لوحة الإدارة والمطبخ تتطلب اتصالاً مباشراً بالإنترنت لاستقبال الطلبات الفورية وتحديث الحالات.
+        </p>
+        <Button
+          onClick={() => window.location.reload()}
+          className="mt-6 flex items-center gap-2"
+        >
+          <RefreshCw className="h-4 w-4" />
+          إعادة المحاولة
+        </Button>
       </div>
     );
-  return <Dashboard email={session.user.email ?? ""} userId={session.user.id} perms={perms} />;
-}
-
-function Login() {
-  const [mode, setMode] = useState<"in" | "up">("in");
-  const [busy, setBusy] = useState(false);
-  const [showInviteModal, setShowInviteModal] = useState(false);
-  const [inviteCode, setInviteCode] = useState("");
-  const [pendingUser, setPendingUser] = useState<{ email: string; password: string; name: string } | null>(null);
-
-  async function submit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const f = new FormData(e.currentTarget);
-    const email = String(f.get("email")).trim();
-    const password = String(f.get("password"));
-    const name = String(f.get("name") || "").trim();
-
-    if (password.length < 8) return toast.error("كلمة المرور يجب أن تكون 8 أحرف على الأقل");
-
-    if (mode === "in") {
-      setBusy(true);
-      try {
-        const { error } = await supabase.auth.signInWithPassword({ email, password });
-        if (error) toast.error("بيانات الدخول غير صحيحة");
-      } finally {
-        setBusy(false);
-      }
-    } else {
-      setPendingUser({ email, password, name });
-      setInviteCode("");
-      setShowInviteModal(true);
-    }
   }
 
-  async function handleConfirmInvite(e: React.FormEvent) {
+  if (!ready) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (!session) {
+    return <AdminAuth />;
+  }
+
+  if (isAdmin === null) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (isAdmin === false) {
+    return (
+      <div className="container-site py-20 text-center">
+        <h1 className="font-display text-2xl">غير مصرح لك بالوصول</h1>
+        <p className="mt-2 text-muted-foreground">هذا الحساب ليس لديه صلاحيات موظف أو مدير.</p>
+        <Button onClick={() => supabase.auth.signOut()} className="mt-6">تسجيل الخروج</Button>
+      </div>
+    );
+  }
+
+  const hasPerm = (p: string | null) => !p || perms.includes("*") || perms.includes(p);
+  const visibleTabs = TABS.filter((t) => hasPerm(t.perm));
+
+  return (
+    <div className="min-h-screen bg-muted/30">
+      <header className="sticky top-0 z-40 border-b border-border bg-card/95 backdrop-blur px-4 py-3 flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <button className="md:hidden" onClick={() => setMenuOpen(!menuOpen)}>
+            {menuOpen ? <X className="h-6 w-6" /> : <MenuIcon className="h-6 w-6" />}
+          </button>
+          <Logo />
+          <span className="text-xs bg-primary/10 text-primary px-2 py-0.5 rounded-full font-medium">لوحة الإدارة</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button variant="ghost" size="sm" asChild className="hidden sm:inline-flex">
+            <Link to="/">زيارة الموقع</Link>
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={async () => {
+              await supabase.auth.signOut();
+              qc.clear();
+            }}
+          >
+            <LogOut className="h-4 w-4 ml-1" /> خروج
+          </Button>
+        </div>
+      </header>
+
+      <div className="flex">
+        <aside
+          className={cn(
+            "fixed inset-y-16 right-0 z-30 w-64 border-l border-border bg-card p-4 transition-transform md:static md:translate-x-0 md:min-h-[calc(100vh-60px)]",
+            menuOpen ? "translate-x-0" : "translate-x-full"
+          )}
+        >
+          <nav className="space-y-1">
+            {visibleTabs.map((t) => {
+              const Icon = t.icon;
+              const active = activeTab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  onClick={() => {
+                    setActiveTab(t.id);
+                    setMenuOpen(false);
+                  }}
+                  className={cn(
+                    "w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition",
+                    active ? "bg-primary text-primary-foreground font-bold shadow-sm" : "hover:bg-muted text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                  {t.label}
+                </button>
+              );
+            })}
+          </nav>
+        </aside>
+
+        <main className="flex-1 p-4 md:p-8 max-w-7xl mx-auto w-full">
+          {activeTab === "overview" && <AdminOverview onNavigate={(t) => setActiveTab(t as Tab)} />}
+          {activeTab === "analytics" && <AdminAnalytics />}
+          {activeTab === "orders" && <AdminOrders />}
+          {activeTab === "receipts" && <AdminReceipts />}
+          {activeTab === "products" && <AdminProducts />}
+          {activeTab === "kitchen" && <AdminKitchen />}
+          {activeTab === "categories" && <AdminCategories />}
+          {activeTab === "discounts" && <AdminDiscounts />}
+          {activeTab === "banks" && <AdminBanks />}
+          {activeTab === "gallery" && <AdminGallery />}
+          {activeTab === "reviews" && <AdminReviews />}
+          {activeTab === "settings" && <AdminSettings />}
+          {activeTab === "staff" && <AdminStaff currentUserId={session.user.id} />}
+          {activeTab === "logs" && <AdminLogs />}
+        </main>
+      </div>
+    </div>
+  );
+}
+
+function AdminAuth() {
+  const [isRegister, setIsRegister] = useState(false);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [inviteCode, setInviteCode] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function handleAuth(e: React.FormEvent) {
     e.preventDefault();
-    if (!pendingUser) return;
-    if (!inviteCode.trim()) return toast.error("يرجى إدخال رمز التفعيل");
-
     setBusy(true);
+
     try {
-      const res = await registerStaffWithInviteCode({
-        data: {
-          email: pendingUser.email,
-          password: pendingUser.password,
-          display_name: pendingUser.name,
-          code: inviteCode.trim(),
-        },
-      });
+      if (isRegister) {
+        if (!inviteCode.trim()) {
+          toast.error("يرجى إدخال كود الانضمام المعتمد");
+          return;
+        }
 
-      if (!res.ok) {
-        return toast.error(res.error);
+        const res = await registerStaffWithInviteCode({
+          data: { email, password, inviteCode },
+        });
+
+        if (!res.ok) {
+          toast.error(res.error);
+          return;
+        }
+
+        toast.success("تم إنشاء الحساب وتفعيله بنجاح");
+      } else {
+        const { error } = await supabase.auth.signInWithPassword({ email, password });
+        if (error) throw error;
+        toast.success("تم تسجيل الدخول بنجاح");
       }
-
-      toast.success("تم تفعيل حسابك بنجاح! جاري تسجيل الدخول...");
-      setShowInviteModal(false);
-
-      const { error: signInErr } = await supabase.auth.signInWithPassword({
-        email: pendingUser.email,
-        password: pendingUser.password,
-      });
-
-      if (signInErr) {
-        toast.error("تم التفعيل. يرجى تسجيل الدخول بكلمة المرور التي اخترتها.");
-        setMode("in");
-      }
-    } catch {
-      toast.error("حدث خطأ أثناء تفعيل الحساب");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "حدث خطأ أثناء المصادقة");
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <div className="grid min-h-screen place-items-center bg-gradient-sky p-6">
-      <form onSubmit={submit} className="w-full max-w-sm space-y-5 rounded-3xl bg-card p-8 shadow-float">
-        <Link to="/"><Logo /></Link>
-        <div>
-          <h1 className="text-2xl font-bold text-deep">مركز الإدارة</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {mode === "in" ? "سجّل الدخول للمتابعة" : "إنشاء حساب موظف جديد"}
+    <div className="flex min-h-screen items-center justify-center p-4 bg-muted/20">
+      <div className="card-site w-full max-w-md p-8 shadow-lg">
+        <div className="text-center mb-6">
+          <Logo className="mx-auto" />
+          <h1 className="font-display text-2xl font-bold mt-4">
+            {isRegister ? "تسجيل حساب موظف جديد" : "تسجيل الدخول للإدارة"}
+          </h1>
+          <p className="text-xs text-muted-foreground mt-1">
+            {isRegister ? "أدخل بياناتك مع كود الدعوة المعتمد" : "أدخل بريدك الإلكتروني وكلمة المرور"}
           </p>
         </div>
 
-        {mode === "up" && (
-          <div className="space-y-2">
-            <Label>الاسم (اختياري)</Label>
-            <Input name="name" placeholder="اسم الموظف" className="h-12" />
+        <form onSubmit={handleAuth} className="space-y-4">
+          <div>
+            <Label htmlFor="email">البريد الإلكتروني</Label>
+            <Input
+              id="email"
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="admin@example.com"
+              dir="ltr"
+              className="mt-1 text-right"
+            />
           </div>
-        )}
 
-        <div className="space-y-2">
-          <Label>البريد الإلكتروني</Label>
-          <Input name="email" type="email" dir="ltr" required className="h-12" autoComplete="email" />
-        </div>
+          <div>
+            <Label htmlFor="password">كلمة المرور</Label>
+            <Input
+              id="password"
+              type="password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="••••••••"
+              dir="ltr"
+              className="mt-1"
+            />
+          </div>
 
-        <div className="space-y-2">
-          <Label>كلمة المرور</Label>
-          <Input
-            name="password"
-            type="password"
-            dir="ltr"
-            required
-            minLength={8}
-            className="h-12"
-            autoComplete={mode === "in" ? "current-password" : "new-password"}
-          />
-        </div>
-
-        <Button type="submit" size="lg" className="w-full" disabled={busy}>
-          {busy && <Loader2 className="animate-spin ml-2" />}
-          {mode === "in" ? "دخول" : "متابعة تفعيل الحساب"}
-        </Button>
-
-        <button
-          type="button"
-          className="w-full text-center text-sm text-deep underline cursor-pointer"
-          onClick={() => setMode(mode === "in" ? "up" : "in")}
-        >
-          {mode === "in" ? "موظف جديد؟ أنشئ حسابك بكود الانضمام" : "لديك حساب بالفعل؟ سجّل الدخول"}
-        </button>
-      </form>
-
-      {/* نافذة إدخال رمز تفعيل الموظفين المنبثقة */}
-      {showInviteModal && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-          <div className="w-full max-w-sm rounded-3xl bg-card p-6 shadow-2xl border border-border space-y-4">
-            <div className="text-center space-y-1">
-              <h2 className="text-xl font-bold text-deep">رمز تفعيل الموظفين</h2>
-              <p className="text-xs text-muted-foreground">
-                يرجى إدخال رمز الانضمام السري المعتمد لإنشاء وتفعيل حسابك في النظام.
-              </p>
+          {isRegister && (
+            <div>
+              <Label htmlFor="invite">كود الانضمام (Invite Code)</Label>
+              <Input
+                id="invite"
+                type="text"
+                required
+                value={inviteCode}
+                onChange={(e) => setInviteCode(e.target.value)}
+                placeholder="CLOUD10"
+                className="mt-1 font-mono uppercase"
+              />
             </div>
-
-            <form onSubmit={handleConfirmInvite} className="space-y-4">
-              <div className="space-y-1">
-                <Input
-                  autoFocus
-                  placeholder="مثال: CLOUD10"
-                  value={inviteCode}
-                  onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
-                  className="h-12 text-center text-lg font-bold tracking-widest uppercase"
-                  dir="ltr"
-                  required
-                />
-              </div>
-
-              <div className="flex gap-2">
-                <Button type="submit" className="flex-1" disabled={busy}>
-                  {busy ? <Loader2 className="animate-spin ml-2" /> : null} تأكيد وتفعيل
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setShowInviteModal(false)}
-                  disabled={busy}
-                >
-                  إلغاء
-                </Button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function Dashboard({ email, userId, perms }: { email: string; userId: string; perms: string[] }) {
-  const allowed = TABS.filter((t) => !t.perm || perms.includes("*") || perms.includes(t.perm));
-  const can = (p: string) => perms.includes("*") || perms.includes(p);
-  const [tab, setTab] = useState<Tab>("overview");
-  const [open, setOpen] = useState(false);
-  const qc = useQueryClient();
-
-  async function signOut() {
-    await qc.cancelQueries();
-    qc.clear();
-    await supabase.auth.signOut();
-  }
-
-  const nav = (
-    <nav className="space-y-1">
-      {allowed.map(({ id, label, icon: Icon }) => (
-        <button
-          key={id}
-          onClick={() => { setTab(id); setOpen(false); }}
-          className={cn(
-            "flex w-full items-center gap-3 rounded-xl px-4 py-3 text-right text-sm font-medium transition",
-            tab === id ? "bg-sidebar-primary text-sidebar-primary-foreground" : "text-sidebar-foreground/80 hover:bg-sidebar-accent",
           )}
-        >
-          <Icon className="h-4 w-4 shrink-0" /> {label}
-        </button>
-      ))}
-    </nav>
-  );
 
-  return (
-    <div className="min-h-screen bg-muted/40 lg:grid lg:grid-cols-[270px_1fr]">
-      <aside className="hidden h-screen flex-col gap-6 bg-sidebar p-5 lg:sticky lg:top-0 lg:flex">
-        <Logo inverted />
-        <div className="flex-1 overflow-y-auto">{nav}</div>
-        <div className="space-y-2 border-t border-sidebar-border pt-4 text-xs text-sidebar-foreground/70">
-          <p className="truncate" dir="ltr">{email}</p>
-          <div className="flex gap-2">
-            <Link to="/" className="rounded-full bg-sidebar-accent px-3 py-2 text-sidebar-foreground">عرض الموقع</Link>
-            <button onClick={signOut} className="flex items-center gap-1 rounded-full bg-sidebar-accent px-3 py-2 text-sidebar-foreground"><LogOut className="h-3 w-3" /> خروج</button>
-          </div>
+          <Button type="submit" className="w-full mt-2" disabled={busy}>
+            {busy ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : isRegister ? (
+              "إنشاء حساب والانضمام"
+            ) : (
+              "تسجيل الدخول"
+            )}
+          </Button>
+        </form>
+
+        <div className="mt-6 text-center text-xs">
+          <button
+            type="button"
+            onClick={() => setIsRegister(!isRegister)}
+            className="text-primary hover:underline font-medium"
+          >
+            {isRegister ? "لديك حساب بالفعل؟ تسجيل الدخول" : "موظف جديد؟ التسجيل بكود الانضمام"}
+          </button>
         </div>
-      </aside>
-
-      <header className="sticky top-0 z-30 flex items-center justify-between bg-sidebar p-4 lg:hidden">
-        <Logo inverted />
-        <button onClick={() => setOpen(!open)} className="grid h-11 w-11 place-items-center rounded-full bg-sidebar-accent text-sidebar-foreground" aria-label="القائمة">
-          {open ? <X className="h-5 w-5" /> : <MenuIcon className="h-5 w-5" />}
-        </button>
-      </header>
-      {open && (
-        <div className="space-y-4 bg-sidebar p-4 lg:hidden">
-          {nav}
-          <button onClick={signOut} className="flex items-center gap-2 px-4 text-sm text-sidebar-foreground"><LogOut className="h-4 w-4" /> تسجيل الخروج</button>
-        </div>
-      )}
-
-      <main className="min-w-0 p-4 md:p-8">
-        <h1 className="mb-6 text-2xl font-bold text-deep md:text-3xl">{TABS.find((t) => t.id === tab)?.label}</h1>
-        {tab === "overview" && <AdminOverview onGo={(t) => allowed.some((a) => a.id === t) && setTab(t as Tab)} canOrders={can("orders") || can("payments")} />}
-        {tab === "analytics" && <AdminAnalytics />}
-        {tab === "orders" && <AdminOrders canDelete={can("orders")} />}
-        {tab === "receipts" && <AdminReceipts />}
-        {tab === "products" && <AdminProducts />}
-        {tab === "kitchen" && <AdminKitchen />}
-        {tab === "categories" && <AdminCategories />}
-        {tab === "discounts" && <AdminDiscounts />}
-        {tab === "banks" && <AdminBanks />}
-        {tab === "gallery" && <AdminGallery />}
-        {tab === "reviews" && <AdminReviews />}
-        {tab === "settings" && <AdminSettings />}
-        {tab === "staff" && <AdminStaff selfId={userId} />}
-        {tab === "logs" && <AdminLogs />}
-      </main>
+      </div>
     </div>
   );
 }
