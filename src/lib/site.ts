@@ -38,37 +38,11 @@ export const DEFAULT_SETTINGS: Settings = {
   updated_at: "",
 };
 
-function getLocalCache<T>(key: string, fallback: T): T {
-  if (typeof window === "undefined") return fallback;
-  try {
-    const raw = localStorage.getItem(`cache_${key}`);
-    return raw ? (JSON.parse(raw) as T) : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-function setLocalCache<T>(key: string, data: T) {
-  if (typeof window === "undefined") return;
-  try {
-    localStorage.setItem(`cache_${key}`, JSON.stringify(data));
-  } catch {}
-}
-
 export const settingsQuery = queryOptions({
   queryKey: ["settings"],
   queryFn: async () => {
-    try {
-      const { data, error } = await supabase.from("cafe_settings").select("*").eq("id", 1).maybeSingle();
-      if (error) throw error;
-      const res = data ?? DEFAULT_SETTINGS;
-      setLocalCache("settings", res);
-      return res;
-    } catch {
-      const cached = getLocalCache<Settings | null>("settings", null);
-      if (cached) return cached;
-      return DEFAULT_SETTINGS;
-    }
+    const { data } = await supabase.from("cafe_settings").select("*").eq("id", 1).maybeSingle();
+    return data ?? DEFAULT_SETTINGS;
   },
   staleTime: 60_000,
 });
@@ -76,61 +50,38 @@ export const settingsQuery = queryOptions({
 export const categoriesQuery = queryOptions({
   queryKey: ["categories"],
   queryFn: async () => {
-    try {
-      const { data, error } = await supabase
-        .from("categories")
-        .select("*")
-        .eq("is_active", true)
-        .order("sort_order");
-      if (error) throw error;
-      setLocalCache("categories", data ?? []);
-      return data ?? [];
-    } catch {
-      return getLocalCache<Category[]>("categories", []);
-    }
+    const { data, error } = await supabase
+      .from("categories")
+      .select("*")
+      .eq("is_active", true)
+      .order("sort_order");
+    if (error) throw error;
+    return data;
   },
-  staleTime: 60_000,
 });
 
 export const productsQuery = queryOptions({
   queryKey: ["products"],
   queryFn: async () => {
-    try {
-      const { data, error } = await supabase
-        .from("products")
-        .select("*")
-        .eq("is_active", true)
-        .order("sort_order")
-        .order("created_at");
-      if (error) throw error;
-      setLocalCache("products", data ?? []);
-      return data ?? [];
-    } catch {
-      return getLocalCache<Product[]>("products", []);
-    }
+    const { data, error } = await supabase
+      .from("products")
+      .select("*")
+      .eq("is_active", true)
+      .order("sort_order")
+      .order("created_at");
+    if (error) throw error;
+    return data;
   },
-  staleTime: 60_000,
 });
 
 export type ProductOption = Database["public"]["Tables"]["product_options"]["Row"];
 export const optionsQuery = queryOptions({
   queryKey: ["product_options"],
   queryFn: async () => {
-    try {
-      const { data, error } = await supabase
-        .from("product_options")
-        .select("*")
-        .eq("is_active", true)
-        .order("sort_order")
-        .order("price");
-      if (error) throw error;
-      setLocalCache("product_options", data ?? []);
-      return data ?? [];
-    } catch {
-      return getLocalCache<ProductOption[]>("product_options", []);
-    }
+    const { data, error } = await supabase.from("product_options").select("*").eq("is_active", true).order("sort_order").order("price");
+    if (error) throw error;
+    return data;
   },
-  staleTime: 60_000,
 });
 
 export const ORDER_TYPES_ALLOWED: OrderType[] = ["dine_in", "takeaway"];
@@ -138,50 +89,35 @@ export const ORDER_TYPES_ALLOWED: OrderType[] = ["dine_in", "takeaway"];
 export const banksQuery = queryOptions({
   queryKey: ["banks", "active"],
   queryFn: async () => {
-    try {
-      const { data, error } = await supabase
-        .from("bank_accounts")
-        .select("*")
-        .eq("is_active", true)
-        .order("sort_order");
-      if (error) throw error;
-      setLocalCache("banks", data ?? []);
-      return data ?? [];
-    } catch {
-      return getLocalCache<BankAccount[]>("banks", []);
-    }
+    const { data, error } = await supabase
+      .from("bank_accounts")
+      .select("*")
+      .eq("is_active", true)
+      .order("sort_order");
+    if (error) throw error;
+    return data;
   },
 });
 
 export const galleryQuery = queryOptions({
   queryKey: ["gallery"],
   queryFn: async () => {
-    try {
-      const { data, error } = await supabase.from("gallery").select("*").order("sort_order");
-      if (error) throw error;
-      setLocalCache("gallery", data ?? []);
-      return data ?? [];
-    } catch {
-      return getLocalCache<GalleryItem[]>("gallery", []);
-    }
+    const { data, error } = await supabase.from("gallery").select("*").order("sort_order");
+    if (error) throw error;
+    return data;
   },
 });
 
 export const reviewsQuery = queryOptions({
   queryKey: ["reviews", "visible"],
   queryFn: async () => {
-    try {
-      const { data, error } = await supabase
-        .from("reviews")
-        .select("*")
-        .eq("is_visible", true)
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      setLocalCache("reviews", data ?? []);
-      return data ?? [];
-    } catch {
-      return getLocalCache<Review[]>("reviews", []);
-    }
+    const { data, error } = await supabase
+      .from("reviews")
+      .select("*")
+      .eq("is_visible", true)
+      .order("created_at", { ascending: false });
+    if (error) throw error;
+    return data;
   },
 });
 
@@ -197,7 +133,7 @@ export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   awaiting_verification: "بانتظار التحقق من الإيصال",
   payment_confirmed: "تم تأكيد الدفع",
   preparing: "قيد التجهيز",
-  ready: "جاهز للاستلام",
+  ready: "جاهز",
   completed: "مكتمل",
   cancelled: "ملغي",
 };
