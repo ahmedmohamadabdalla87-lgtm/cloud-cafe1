@@ -54,13 +54,13 @@ export function SiteHeader() {
 
   return (
     <header className="sticky top-0 z-40 border-b border-border/60 bg-background/85 backdrop-blur-xl">
-      <div className="container-site flex h-15 items-center justify-between gap-2 py-2">
+      <div className="container-site flex h-14 sm:h-15 items-center justify-between gap-1.5 sm:gap-2 py-2">
         {/* الشعار */}
-        <Link to="/" className="shrink-0" onClick={() => setOpen(false)}>
+        <Link to="/" className="shrink min-w-0" onClick={() => setOpen(false)}>
           <Logo />
         </Link>
 
-        {/* روابط التنقل في الشاشات الكبيرة - ملمومة ومرتبة */}
+        {/* روابط التنقل في الشاشات الكبيرة */}
         <nav className="hidden items-center gap-0.5 xl:gap-1 lg:flex" aria-label="التنقل الرئيسي">
           {navLinks.map((n) => (
             <Link
@@ -75,14 +75,14 @@ export function SiteHeader() {
           ))}
         </nav>
 
-        {/* أدوات التحكم السريعة - مصغرة وأنيقة */}
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-          {/* زر تبديل اللغة */}
+        {/* أدوات التحكم السريعة */}
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+          {/* زر تبديل اللغة (يظهر فقط في الشاشات فوق الموبايل، وداخل القائمة للموبايل) */}
           <button
             onClick={toggleLang}
             title={lang === "ar" ? "Switch to English" : "التحويل إلى العربية"}
             aria-label="تبديل اللغة"
-            className="flex h-9 items-center gap-1 px-2.5 rounded-full border border-border bg-card text-foreground transition hover:bg-secondary cursor-pointer text-xs font-bold"
+            className="hidden sm:flex h-9 items-center gap-1 px-2.5 rounded-full border border-border bg-card text-foreground transition hover:bg-secondary cursor-pointer text-xs font-bold"
           >
             <Globe className="h-3.5 w-3.5 text-sky" />
             <span>{lang === "ar" ? "EN" : "عربي"}</span>
@@ -92,18 +92,18 @@ export function SiteHeader() {
           <button
             onClick={toggleTheme}
             aria-label={isDark ? "التحويل للوضع النهاري" : "التحويل للوضع الليلي"}
-            className="grid h-9 w-9 place-items-center rounded-full border border-border bg-card text-foreground transition hover:bg-secondary cursor-pointer"
+            className="grid h-8.5 w-8.5 sm:h-9 sm:w-9 place-items-center rounded-full border border-border bg-card text-foreground transition hover:bg-secondary cursor-pointer"
           >
-            {isDark ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4 text-deep" />}
+            {isDark ? <Sun className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-amber-400" /> : <Moon className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-deep" />}
           </button>
 
           {/* زر المفضلة */}
           <Link
             to="/favorites"
             aria-label={lang === "ar" ? `المفضلة (${favCount})` : `Favorites (${favCount})`}
-            className="relative grid h-9 w-9 place-items-center rounded-full border border-border bg-card transition hover:bg-secondary"
+            className="relative grid h-8.5 w-8.5 sm:h-9 sm:w-9 place-items-center rounded-full border border-border bg-card transition hover:bg-secondary"
           >
-            <Heart className="h-4 w-4 text-red-500" />
+            <Heart className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-red-500" />
             {favCount > 0 && (
               <span className="absolute -top-1 -left-1 grid h-4 min-w-4 place-items-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">
                 {favCount}
@@ -115,9 +115,9 @@ export function SiteHeader() {
           <Link
             to="/cart"
             aria-label={lang === "ar" ? `السلة (${count})` : `Cart (${count})`}
-            className="relative grid h-9 w-9 place-items-center rounded-full border border-border bg-card transition hover:bg-secondary"
+            className="relative grid h-8.5 w-8.5 sm:h-9 sm:w-9 place-items-center rounded-full border border-border bg-card transition hover:bg-secondary"
           >
-            <ShoppingBag className="h-4 w-4" />
+            <ShoppingBag className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
             {count > 0 && (
               <span className="absolute -top-1 -left-1 grid h-4 min-w-4 place-items-center rounded-full bg-coffee px-1 text-[10px] font-bold text-deep-foreground">
                 {count}
@@ -132,7 +132,7 @@ export function SiteHeader() {
 
           {/* زر القائمة للموبايل */}
           <button
-            className="grid h-9 w-9 place-items-center rounded-full border border-border bg-card lg:hidden"
+            className="grid h-8.5 w-8.5 sm:h-9 sm:w-9 place-items-center rounded-full border border-border bg-card lg:hidden"
             onClick={() => setOpen((v) => !v)}
             aria-label="القائمة"
             aria-expanded={open}
@@ -146,6 +146,23 @@ export function SiteHeader() {
       {open && (
         <nav className="border-t border-border bg-background lg:hidden animate-rise" aria-label="قائمة الجوال">
           <div className="container-site grid gap-1 py-3">
+            {/* خيار تبديل اللغة مدمج بأناقة داخل قائمة الجوال */}
+            <button
+              onClick={() => {
+                toggleLang();
+                setOpen(false);
+              }}
+              className="flex items-center justify-between rounded-xl px-4 py-2.5 text-sm font-medium hover:bg-secondary text-foreground text-start cursor-pointer"
+            >
+              <span className="flex items-center gap-2">
+                <Globe className="h-4 w-4 text-sky" />
+                <span>{lang === "ar" ? "اللغة / Language" : "Language / اللغة"}</span>
+              </span>
+              <span className="rounded-md bg-secondary px-2.5 py-1 text-xs font-bold text-secondary-foreground border border-border">
+                {lang === "ar" ? "English" : "العربية"}
+              </span>
+            </button>
+
             {NAV.map((n) => (
               <Link
                 key={n.to}
