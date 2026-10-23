@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState, useEffect } from "react";
-import { Loader2, KeyRound, Copy, Check, Save } from "lucide-react";
+import { Loader2, KeyRound, Copy, Check, Save, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,25 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { addStaff, updateStaff, deleteStaff, getStaffInviteCode, updateStaffInviteCode } from "@/lib/staff.functions";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import {
+  addStaff,
+  updateStaff,
+  deleteStaff,
+  deleteMyAccount,
+  getStaffInviteCode,
+  updateStaffInviteCode,
+} from "@/lib/staff.functions";
 import { ConfirmDelete } from "./ConfirmDelete";
 import { AdminCard } from "./shared";
 
@@ -82,6 +100,7 @@ export function AdminStaff({ selfId }: { selfId: string }) {
   const add = useServerFn(addStaff);
   const upd = useServerFn(updateStaff);
   const del = useServerFn(deleteStaff);
+  const delMyAccount = useServerFn(deleteMyAccount);
   const getCode = useServerFn(getStaffInviteCode);
   const setCode = useServerFn(updateStaffInviteCode);
 
@@ -176,11 +195,23 @@ export function AdminStaff({ selfId }: { selfId: string }) {
   async function remove(user_id: string) {
     try {
       const res = await del({ data: { user_id } });
-      if (!res.ok) return toast.error(res.error);
-      toast.success("تم حذف الموظف بنجاح");
+      if (!res.ok) return toast.error(res.error || "تعذر حذف الموظف");
+      toast.success("تم حذف الموظف وحسابه نهائياً");
       qc.invalidateQueries({ queryKey: ["admin", "staff"] });
     } catch {
       toast.error("تعذر حذف الموظف");
+    }
+  }
+
+  async function handleSelfDelete() {
+    try {
+      const res = await delMyAccount({});
+      if (!res.ok) return toast.error(res.error || "تعذر حذف الحساب");
+      toast.success("تم حذف حسابك نهائياً من النظام");
+      await supabase.auth.signOut();
+      window.location.href = "/admin";
+    } catch {
+      toast.error("حدث خطأ أثناء محاولة حذف الحساب");
     }
   }
 
@@ -304,7 +335,40 @@ export function AdminStaff({ selfId }: { selfId: string }) {
                         </p>
                       </div>
                     </div>
-                    {!isSelf && (
+
+                    {isSelf ? (
+                      <div className="flex items-center gap-2">
+                        <AlertDialog>
+                          <AlertDialogTrigger asChild>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="text-destructive border-destructive/30 hover:bg-destructive/10 h-9 text-xs gap-1.5 font-medium"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                              حذف حسابي نهائياً
+                            </Button>
+                          </AlertDialogTrigger>
+                          <AlertDialogContent dir="rtl">
+                            <AlertDialogHeader>
+                              <AlertDialogTitle>تأكيد حذف حسابك نهائياً</AlertDialogTitle>
+                              <AlertDialogDescription>
+                                تحذير: سيتم حذف حسابك وصلاحياتك نهائياً من لوحة الإدارة ونظام المصادقة. سيتم تسجيل خروجك على الفور ولن تتمكن من الدخول بهذا البريد مجدداً إلا بإنشاء حساب جديد.
+                              </AlertDialogDescription>
+                            </AlertDialogHeader>
+                            <AlertDialogFooter className="gap-2">
+                              <AlertDialogCancel>إلغاء</AlertDialogCancel>
+                              <AlertDialogAction
+                                onClick={handleSelfDelete}
+                                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                              >
+                                نعم، احذف حسابي
+                              </AlertDialogAction>
+                            </AlertDialogFooter>
+                          </AlertDialogContent>
+                        </AlertDialog>
+                      </div>
+                    ) : (
                       <div className="flex items-center gap-3">
                         <Select
                           value={s.role}
@@ -331,12 +395,13 @@ export function AdminStaff({ selfId }: { selfId: string }) {
                         </label>
 
                         <ConfirmDelete
-                          label="حذف الموظف"
+                          label="حذف الموظف نهائياً"
                           onConfirm={() => remove(s.user_id)}
                         />
                       </div>
                     )}
                   </div>
+
                   {!isSelf && (
                     <div className="pt-2 border-t border-border/50">
                       <PermPicker
