@@ -35,29 +35,35 @@ function CategoryButton({
   return (
     <button
       onClick={onClick}
-      className="group relative flex h-20 w-full items-center gap-3 overflow-hidden rounded-3xl bg-gradient-deep px-5 text-start shadow-soft transition hover:-translate-y-0.5 hover:shadow-float focus-visible:outline-2 focus-visible:outline-sky md:h-24 cursor-pointer"
+      className="group relative flex h-20 sm:h-22 md:h-24 w-full items-center justify-between gap-4 overflow-hidden rounded-3xl bg-gradient-deep px-5 sm:px-7 text-start shadow-soft transition hover:-translate-y-0.5 hover:shadow-float focus-visible:outline-2 focus-visible:outline-sky cursor-pointer"
     >
       <span className="absolute inset-y-0 start-0 w-1.5 bg-sky/70 transition group-hover:w-3" aria-hidden />
+
+      {/* اسم التصنيف */}
       <span className="min-w-0 flex-1 truncate font-display text-xl font-bold text-deep-foreground md:text-2xl">
         {title}
       </span>
-      {category.image_url ? (
-        <img
-          src={category.image_url}
-          alt=""
-          loading="lazy"
-          className="h-14 w-14 shrink-0 rounded-2xl border border-cloud/30 object-cover md:h-16 md:w-16"
-        />
-      ) : (
-        <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl border border-cloud/30 bg-cloud/10 text-deep-foreground/70 md:h-16 md:w-16">
-          <Coffee className="h-6 w-6" />
-        </span>
-      )}
-      {!isEn && category.name_en && (
-        <span className="w-24 shrink-0 truncate font-latin text-sm font-semibold text-deep-foreground/90 md:w-32 md:text-base">
-          {category.name_en}
-        </span>
-      )}
+
+      {/* الاسم الإنجليزي الثانوي (إن وُجد) وصورة/أيقونة القسم */}
+      <div className="flex shrink-0 items-center gap-3 sm:gap-4">
+        {!isEn && category.name_en && (
+          <span className="hidden sm:inline-block font-latin text-sm font-semibold text-deep-foreground/80 md:text-base">
+            {category.name_en}
+          </span>
+        )}
+        {category.image_url ? (
+          <img
+            src={category.image_url}
+            alt=""
+            loading="lazy"
+            className="h-14 w-14 shrink-0 rounded-2xl border border-cloud/30 object-cover md:h-16 md:w-16 shadow-inner"
+          />
+        ) : (
+          <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl border border-cloud/30 bg-cloud/10 text-deep-foreground/70 md:h-16 md:w-16">
+            <Coffee className="h-6 w-6" />
+          </span>
+        )}
+      </div>
     </button>
   );
 }
@@ -119,13 +125,13 @@ function MenuPage() {
           />
         </div>
 
-        {/* أقسام القائمة */}
-        <div className="mb-14">
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {/* أقسام القائمة - كل تصنيف في سطر مستقل بكامل العرض */}
+        <div className="mx-auto mb-14 max-w-3xl">
+          <div className="flex flex-col gap-4 sm:gap-5">
             {/* زر جميع المنتجات */}
             <button
               onClick={() => setActive("all")}
-              className={`group relative flex h-20 w-full items-center gap-3 overflow-hidden rounded-3xl px-5 text-start shadow-soft transition hover:-translate-y-0.5 hover:shadow-float focus-visible:outline-2 focus-visible:outline-sky md:h-24 cursor-pointer ${
+              className={`group relative flex h-20 sm:h-22 md:h-24 w-full items-center justify-between gap-4 overflow-hidden rounded-3xl px-5 sm:px-7 text-start shadow-soft transition hover:-translate-y-0.5 hover:shadow-float focus-visible:outline-2 focus-visible:outline-sky cursor-pointer ${
                 active === "all"
                   ? "bg-deep text-deep-foreground ring-2 ring-sky"
                   : "bg-gradient-deep text-deep-foreground"
@@ -135,14 +141,17 @@ function MenuPage() {
               <span className="min-w-0 flex-1 truncate font-display text-xl font-bold text-deep-foreground md:text-2xl">
                 {t("جميع المنتجات")}
               </span>
-              <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl border border-cloud/30 bg-cloud/10 text-deep-foreground/70 md:h-16 md:w-16">
-                <LayoutGrid className="h-6 w-6" />
-              </span>
-              <span className="w-24 shrink-0 truncate font-latin text-sm font-semibold text-deep-foreground/90 md:w-32 md:text-base">
-                All Products
-              </span>
+              <div className="flex shrink-0 items-center gap-3 sm:gap-4">
+                <span className="hidden sm:inline-block font-latin text-sm font-semibold text-deep-foreground/80 md:text-base">
+                  All Products
+                </span>
+                <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl border border-cloud/30 bg-cloud/10 text-deep-foreground/70 md:h-16 md:w-16">
+                  <LayoutGrid className="h-6 w-6" />
+                </span>
+              </div>
             </button>
 
+            {/* أزرار بقية التصنيفات: كل واحد في سطر منفصل */}
             {cats.data?.map((cat) => (
               <CategoryButton
                 key={cat.id}
@@ -154,7 +163,7 @@ function MenuPage() {
           </div>
         </div>
 
-        {/* عرض المنتجات */}
+        {/* عرض المنتجات عند اختيار تصنيف */}
         {activeCategory ? (
           <div>
             <div
