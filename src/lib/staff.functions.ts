@@ -100,18 +100,76 @@ export const deleteStaff = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => z.object({ user_id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     await must(context, "staff");
-    if (data.user_id === context.userId) return { ok: false as const, error: "لا يمكنك حذف حسابك" };
+    if (data.user_id === context.userId) {
+      return { ok: false as const, error: "لحذف حسابك الشخصي، استخدم زر 'حذف حسابي نهائياً' في بطاقتك" };
+    }
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: isOwner } = await supabaseAdmin.from("user_roles").select("id").eq("user_id", data.user_id).eq("role", "admin").maybeSingle();
-    if (isOwner) return { ok: false as const, error: "لا يمكن حذف حساب المالك" };
+
+    // التحقق من ألا يتم حذف المدير الوحيد للنظام
+    const { data: allAdmins } = await supabaseAdmin
+      .from("user_roles")
+      .select("id, user_id")
+      .eq("role", "admin");
+
+    const isTargetAdmin = allAdmins?.some((a) => a.user_id === data.user_id);
+    if (isTargetAdmin && (allAdmins?.length ?? 0) <= 1) {
+      return { ok: false as const, error: "لا يمكن حذف هذا الحساب لأنه المدير الوحيد للنظام" };
+    }
+
     const { data: s } = await supabaseAdmin.from("staff").select("email").eq("user_id", data.user_id).maybeSingle();
+
+    // حذف الصلاحيات وسجل الموظف والدور
     await supabaseAdmin.from("staff_permissions").delete().eq("user_id", data.user_id);
+    await supabaseAdmin.from("user_roles").delete().eq("user_id", data.user_id);
     const { error } = await supabaseAdmin.from("staff").delete().eq("user_id", data.user_id);
-    if (error) return { ok: false as const, error: "تعذر حذف الموظف" };
+    if (error) return { ok: false as const, error: "تعذر حذف الموظف من قاعدة البيانات" };
+
+    // حذف الحساب نهائياً من نظام المصادقة Supabase Auth
+    try {
+      await supabaseAdmin.auth.admin.deleteUser(data.user_id);
+    } catch {
+      // الاستمرار في حال كان الحساب محذوفاً بالفعل من Auth
+    }
+
     await supabaseAdmin.from("activity_log").insert({
       actor_id: context.userId, actor_email: (context.claims as any)?.email ?? null,
-      action: "حذف موظف", entity: "staff", entity_id: data.user_id, details: { email: s?.email ?? null },
+      action: "حذف موظف نهائياً", entity: "staff", entity_id: data.user_id, details: { email: s?.email ?? null },
     });
+    return { ok: true as const };
+  });
+
+/** حذف الحساب الشخصي للمستخدم الحالي نهائياً من النظام ومن Supabase Auth */
+export const deleteMyAccount = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const userId = context.userId;
+
+    // منع الحذف إذا كان هو المدير الوحيد للنظام للحفاظ على عمل لوحة التحكم
+    const { data: allAdmins } = await supabaseAdmin
+      .from("user_roles")
+      .select("id, user_id")
+      .eq("role", "admin");
+
+    const isCurrentAdmin = allAdmins?.some((a) => a.user_id === userId);
+    if (isCurrentAdmin && (allAdmins?.length ?? 0) <= 1) {
+      return {
+        ok: false as const,
+        error: "لا يمكن حذف حسابك لأنه حساب المدير الوحيد للنظام. قم بتعيين مدير آخر أولاً قبل حذف هذا الحساب.",
+      };
+    }
+
+    // تنظيف السجلات المرتبطة بالحساب
+    await supabaseAdmin.from("staff_permissions").delete().eq("user_id", userId);
+    await supabaseAdmin.from("staff").delete().eq("user_id", userId);
+    await supabaseAdmin.from("user_roles").delete().eq("user_id", userId);
+
+    // حذف المستخدم نهائياً من Supabase Auth
+    const { error: authErr } = await supabaseAdmin.auth.admin.deleteUser(userId);
+    if (authErr) {
+      return { ok: false as const, error: authErr.message || "تعذر حذف الحساب من نظام تسجيل الدخول" };
+    }
+
     return { ok: true as const };
   });
 
@@ -190,7 +248,6 @@ export const registerStaffWithInviteCode = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    // التحقق من أحدث كود معتمد تم حفظه في الإدارة أو الكود الافتراضي CLOUD10
     const { data: codeLog } = await supabaseAdmin
       .from("activity_log")
       .select("details")
