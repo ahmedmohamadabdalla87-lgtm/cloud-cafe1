@@ -6,6 +6,7 @@ import { useFavorites } from "@/lib/favorites";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { categoriesQuery, formatPrice, type Product, type ProductOption } from "@/lib/site";
+import { useLanguage } from "@/lib/language";
 import { cn } from "@/lib/utils";
 import { ImagePlaceholder } from "./ui";
 import {
@@ -31,16 +32,15 @@ export function ProductCard({
 }) {
   const { add } = useCart();
   const { isFavorite, toggleFavorite } = useFavorites();
+  const { t, lang } = useLanguage();
   const [sel, setSel] = useState<string | null>(null);
   const [customizing, setCustomizing] = useState(false);
   const [sugar, setSugar] = useState<string>("سكر وسط");
   const [customNote, setCustomNote] = useState("");
 
-  // جلب التصنيفات لمعرفة ما إذا كان المنتج مشروباً
   const cats = useQuery(categoriesQuery);
   const category = (cats.data ?? []).find((c) => c.id === product.category_id);
 
-  // التحقق هل المنتج يتبع تصنيف مشروبات أو اسمه يدل على مشروب
   const isDrinkCategory = Boolean(
     category &&
       /مشروب|عصير|قهوة|شاي|موهيتو|شيك|drink|coffee|tea|juice|shake/i.test(
@@ -62,19 +62,19 @@ export function ProductCard({
 
   function doAddToCart(notes?: string) {
     if (options.length && !chosen) {
-      toast.error("يرجى اختيار الحجم أولاً");
+      toast.error(t("يرجى اختيار الحجم أولاً"));
       return;
     }
     add({
       productId: product.id,
       optionId: chosen?.id ?? null,
       optionName: chosen?.name ?? null,
-      name: product.name,
+      name: product.name, // يبقى اسم المنتج بالعربية أصلياً
       price: Number(chosen?.price ?? product.price),
       imageUrl: product.image_url,
       notes: notes || null,
     });
-    toast.success("تمت إضافة المنتج إلى السلة");
+    toast.success(t("تمت إضافة المنتج إلى السلة"));
     setCustomizing(false);
     setCustomNote("");
   }
@@ -101,8 +101,8 @@ export function ProductCard({
             e.stopPropagation();
             toggleFavorite(product.id, product.name);
           }}
-          aria-label={favorited ? "إزالة من المفضلة" : "إضافة للمفضلة"}
-          className="absolute top-3 left-3 z-10 grid h-9 w-9 place-items-center rounded-full bg-card/90 text-foreground backdrop-blur transition hover:scale-110 shadow-sm"
+          aria-label={favorited ? t("إزالة من المفضلة") : t("إضافة للمفضلة")}
+          className="absolute top-3 left-3 z-10 grid h-9 w-9 place-items-center rounded-full bg-card/90 text-foreground backdrop-blur transition hover:scale-110 shadow-sm cursor-pointer"
         >
           <Heart
             className={cn(
@@ -115,25 +115,26 @@ export function ProductCard({
         <div className="absolute top-3 right-3 flex gap-2">
           {product.is_popular && (
             <span className="inline-flex items-center gap-1 rounded-full bg-card/90 px-3 py-1 text-xs font-semibold text-coffee backdrop-blur">
-              <Star className="h-3 w-3 fill-current" /> مميز
+              <Star className="h-3 w-3 fill-current" /> {t("مميز")}
             </span>
           )}
           {unavailable && (
             <span className="rounded-full bg-deep/85 px-3 py-1 text-xs font-semibold text-deep-foreground">
-              غير متوفر
+              {t("غير متوفر")}
             </span>
           )}
         </div>
       </div>
 
       <div className="flex flex-1 flex-col gap-2 p-5">
+        {/* اسم المنتج يظل بالعربية دائماً */}
         <h3 className="text-lg font-semibold text-deep dark:text-foreground">{product.name}</h3>
         {product.description && (
           <p className="line-clamp-2 text-sm text-muted-foreground">{product.description}</p>
         )}
 
         {options.length > 0 && (
-          <div className="flex flex-wrap gap-2 pt-1" role="radiogroup" aria-label="اختر الحجم">
+          <div className="flex flex-wrap gap-2 pt-1" role="radiogroup" aria-label={t("اختر الحجم")}>
             {options.map((o) => (
               <button
                 key={o.id}
@@ -142,7 +143,7 @@ export function ProductCard({
                 aria-checked={sel === o.id}
                 onClick={() => setSel(o.id)}
                 className={cn(
-                  "rounded-full border px-3 py-1 text-xs font-semibold transition",
+                  "rounded-full border px-3 py-1 text-xs font-semibold transition cursor-pointer",
                   sel === o.id
                     ? "border-deep bg-deep text-deep-foreground dark:border-sky dark:bg-sky dark:text-deep"
                     : "border-border hover:bg-secondary"
@@ -159,7 +160,7 @@ export function ProductCard({
             {chosen
               ? formatPrice(chosen.price, currency)
               : options.length
-              ? `يبدأ من ${formatPrice(minPrice, currency)}`
+              ? `${t("يبدأ من")} ${formatPrice(minPrice, currency)}`
               : formatPrice(product.price, currency)}
           </span>
 
@@ -167,12 +168,12 @@ export function ProductCard({
             <Button
               size="icon"
               variant="outline"
-              className="h-9 w-9 rounded-full"
-              title={supportsSugar ? "تخصيص المشروب والسكر" : "ملاحظات وإضافات خاصة"}
+              className="h-9 w-9 rounded-full cursor-pointer"
+              title={supportsSugar ? t("تخصيص المشروب والسكر") : t("ملاحظات وإضافات خاصة")}
               disabled={unavailable}
               onClick={() => {
                 if (options.length && !chosen) {
-                  toast.error("يرجى اختيار الحجم أولاً");
+                  toast.error(t("يرجى اختيار الحجم أولاً"));
                   return;
                 }
                 setCustomizing(true);
@@ -185,8 +186,9 @@ export function ProductCard({
               size="sm"
               disabled={unavailable}
               onClick={() => doAddToCart()}
+              className="cursor-pointer"
             >
-              <Plus /> أضف
+              <Plus /> {t("أضف")}
             </Button>
           </div>
         </div>
@@ -197,15 +199,16 @@ export function ProductCard({
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>
-              {supportsSugar ? `تخصيص: ${product.name}` : `ملاحظات: ${product.name}`}
+              {supportsSugar
+                ? `${t("تخصيص")}: ${product.name}`
+                : `${t("ملاحظات")}: ${product.name}`}
             </DialogTitle>
           </DialogHeader>
 
           <div className="space-y-4 py-2">
-            {/* يظهر خيار السكر فقط إذا كان المنتج مشروباً */}
             {supportsSugar && (
               <div className="space-y-2">
-                <Label>مستوى السكر</Label>
+                <Label>{t("مستوى السكر")}</Label>
                 <div className="flex flex-wrap gap-2">
                   {SUGAR_LEVELS.map((lvl) => (
                     <button
@@ -213,13 +216,13 @@ export function ProductCard({
                       type="button"
                       onClick={() => setSugar(lvl)}
                       className={cn(
-                        "rounded-full border px-3 py-1.5 text-xs font-semibold transition",
+                        "rounded-full border px-3 py-1.5 text-xs font-semibold transition cursor-pointer",
                         sugar === lvl
                           ? "border-deep bg-deep text-deep-foreground dark:border-sky dark:bg-sky dark:text-deep"
                           : "border-border hover:bg-secondary"
                       )}
                     >
-                      {lvl}
+                      {t(lvl)}
                     </button>
                   ))}
                 </div>
@@ -227,38 +230,30 @@ export function ProductCard({
             )}
 
             <div className="space-y-2">
-              <Label htmlFor="custom-notes">
-                {supportsSugar ? "إضافات أو ملاحظات خاصة" : "ملاحظات أو تعديلات على الطلب"}
-              </Label>
+              <Label htmlFor="custom-notes">{t("ملاحظات إضافية")}</Label>
               <Input
                 id="custom-notes"
-                placeholder={
-                  supportsSugar
-                    ? "مثال: حليب قليل الدسم، ثلج إضافي..."
-                    : "مثال: بدون بصل، حار، تسخين خفيف..."
-                }
+                placeholder={t("مثال: ثلج زيادة، حليب قليل الدسم...")}
                 value={customNote}
                 onChange={(e) => setCustomNote(e.target.value)}
+                maxLength={100}
               />
             </div>
           </div>
 
           <DialogFooter className="gap-2 sm:gap-0">
-            <Button variant="ghost" onClick={() => setCustomizing(false)}>
-              إلغاء
+            <Button variant="outline" onClick={() => setCustomizing(false)}>
+              {t("إلغاء")}
             </Button>
             <Button
               onClick={() => {
-                // دمج السكر فقط إن كان المنتج مشروباً
-                const parts = [
-                  supportsSugar ? sugar : null,
-                  customNote.trim() || null,
-                ].filter(Boolean);
-                const combined = parts.join(" — ");
-                doAddToCart(combined);
+                const notesArr: string[] = [];
+                if (supportsSugar) notesArr.push(`${t("مستوى السكر")}: ${t(sugar)}`);
+                if (customNote.trim()) notesArr.push(customNote.trim());
+                doAddToCart(notesArr.join(" · "));
               }}
             >
-              إضافة بالسلة
+              {t("إضافة للسلة")}
             </Button>
           </DialogFooter>
         </DialogContent>
