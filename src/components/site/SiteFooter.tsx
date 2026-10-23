@@ -2,12 +2,15 @@ import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { MapPin, Phone } from "lucide-react";
 import { DEFAULT_SETTINGS, settingsQuery, telLink } from "@/lib/site";
+import { useLanguage } from "@/lib/language";
 import { Logo } from "./Logo";
 import { NAV } from "./SiteHeader";
 
 export function SiteFooter() {
   const { data } = useQuery(settingsQuery);
+  const { t } = useLanguage();
   const s = data ?? DEFAULT_SETTINGS;
+
   return (
     <footer className="mt-24 bg-gradient-deep text-deep-foreground">
       <div className="container-site grid gap-10 py-14 md:grid-cols-3">
@@ -15,10 +18,10 @@ export function SiteFooter() {
           <Logo inverted />
           <p className="max-w-xs text-sm text-deep-foreground/70">{s.hero_description}</p>
         </div>
-        <nav className="grid grid-cols-2 gap-2 text-sm" aria-label="روابط">
+        <nav className="grid grid-cols-2 gap-2 text-sm" aria-label={t("روابط")}>
           {NAV.map((n) => (
             <Link key={n.to} to={n.to} className="text-deep-foreground/75 hover:text-deep-foreground">
-              {n.label}
+              {t(n.label)}
             </Link>
           ))}
         </nav>
@@ -36,9 +39,9 @@ export function SiteFooter() {
         </address>
       </div>
       <div className="border-t border-deep-foreground/10 py-5 text-center text-xs text-deep-foreground/60">
-        © {new Date().getFullYear()} Cloud Café · كلاود كافيه — أم درمان
+        © {new Date().getFullYear()} Cloud Café · كلاود كافيه — {t("جميع الحقوق محفوظة")}
         <span className="mx-2">·</span>
-        <Link to="/admin" className="hover:text-deep-foreground">الإدارة</Link>
+        <Link to="/admin" className="hover:text-deep-foreground">{t("الإدارة")}</Link>
       </div>
     </footer>
   );
