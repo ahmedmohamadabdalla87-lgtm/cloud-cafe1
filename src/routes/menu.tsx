@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Coffee, LayoutGrid, Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { ProductCard } from "@/components/site/ProductCard";
 import { EmptyState, PageHero } from "@/components/site/ui";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -44,7 +44,7 @@ function CategoryButton({
         {title}
       </span>
 
-      {/* الاسم الإنجليزي الثانوي (إن وُجد) وصورة/أيقونة القسم */}
+      {/* الاسم الإنجليزي وصورة القسم */}
       <div className="flex shrink-0 items-center gap-3 sm:gap-4">
         {!isEn && category.name_en && (
           <span className="hidden sm:inline-block font-latin text-sm font-semibold text-deep-foreground/80 md:text-base">
@@ -76,16 +76,6 @@ function MenuPage() {
   const opts = useQuery(optionsQuery);
   const [active, setActive] = useState<string | null>(null);
   const [q, setQ] = useState("");
-
-  useEffect(() => {
-    if (!active) return;
-    const frame = window.requestAnimationFrame(() => {
-      document
-        .getElementById("menu-category-heading")
-        ?.scrollIntoView({ behavior: "smooth", block: "start" });
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [active]);
 
   const norm = (text: string) => text.toLowerCase().replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").trim();
   const nq = norm(q);
@@ -125,45 +115,43 @@ function MenuPage() {
           />
         </div>
 
-        {/* أقسام القائمة - كل تصنيف في سطر مستقل بكامل العرض */}
-        <div className="mx-auto mb-14 max-w-3xl">
-          <div className="flex flex-col gap-4 sm:gap-5">
-            {/* زر جميع المنتجات */}
-            <button
-              onClick={() => setActive("all")}
-              className={`group relative flex h-20 sm:h-22 md:h-24 w-full items-center justify-between gap-4 overflow-hidden rounded-3xl px-5 sm:px-7 text-start shadow-soft transition hover:-translate-y-0.5 hover:shadow-float focus-visible:outline-2 focus-visible:outline-sky cursor-pointer ${
-                active === "all"
-                  ? "bg-deep text-deep-foreground ring-2 ring-sky"
-                  : "bg-gradient-deep text-deep-foreground"
-              }`}
-            >
-              <span className="absolute inset-y-0 start-0 w-1.5 bg-sky/70 transition group-hover:w-3" aria-hidden />
-              <span className="min-w-0 flex-1 truncate font-display text-xl font-bold text-deep-foreground md:text-2xl">
-                {t("جميع المنتجات")}
-              </span>
-              <div className="flex shrink-0 items-center gap-3 sm:gap-4">
-                <span className="hidden sm:inline-block font-latin text-sm font-semibold text-deep-foreground/80 md:text-base">
-                  All Products
+        {/* أقسام القائمة: تظهر فقط عند عدم اختيار تصنيف ولم يتم البحث */}
+        {!activeCategory && !searchResults && (
+          <div className="mx-auto mb-14 max-w-3xl">
+            <div className="flex flex-col gap-4 sm:gap-5">
+              {/* زر جميع المنتجات */}
+              <button
+                onClick={() => setActive("all")}
+                className="group relative flex h-20 sm:h-22 md:h-24 w-full items-center justify-between gap-4 overflow-hidden rounded-3xl bg-gradient-deep px-5 sm:px-7 text-start shadow-soft transition hover:-translate-y-0.5 hover:shadow-float focus-visible:outline-2 focus-visible:outline-sky cursor-pointer"
+              >
+                <span className="absolute inset-y-0 start-0 w-1.5 bg-sky/70 transition group-hover:w-3" aria-hidden />
+                <span className="min-w-0 flex-1 truncate font-display text-xl font-bold text-deep-foreground md:text-2xl">
+                  {t("جميع المنتجات")}
                 </span>
-                <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl border border-cloud/30 bg-cloud/10 text-deep-foreground/70 md:h-16 md:w-16">
-                  <LayoutGrid className="h-6 w-6" />
-                </span>
-              </div>
-            </button>
+                <div className="flex shrink-0 items-center gap-3 sm:gap-4">
+                  <span className="hidden sm:inline-block font-latin text-sm font-semibold text-deep-foreground/80 md:text-base">
+                    All Products
+                  </span>
+                  <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl border border-cloud/30 bg-cloud/10 text-deep-foreground/70 md:h-16 md:w-16">
+                    <LayoutGrid className="h-6 w-6" />
+                  </span>
+                </div>
+              </button>
 
-            {/* أزرار بقية التصنيفات: كل واحد في سطر منفصل */}
-            {cats.data?.map((cat) => (
-              <CategoryButton
-                key={cat.id}
-                category={cat}
-                onClick={() => setActive(cat.id)}
-                isEn={isEn}
-              />
-            ))}
+              {/* أزرار بقية التصنيفات */}
+              {cats.data?.map((cat) => (
+                <CategoryButton
+                  key={cat.id}
+                  category={cat}
+                  onClick={() => setActive(cat.id)}
+                  isEn={isEn}
+                />
+              ))}
+            </div>
           </div>
-        </div>
+        )}
 
-        {/* عرض المنتجات عند اختيار تصنيف */}
+        {/* عرض المنتجات عند اختيار تصنيف محدد */}
         {activeCategory ? (
           <div>
             <div
@@ -182,7 +170,7 @@ function MenuPage() {
                 variant="outline"
                 size="sm"
                 onClick={() => setActive(null)}
-                className="gap-2 rounded-full cursor-pointer"
+                className="gap-2 rounded-full cursor-pointer hover:bg-sky/10"
               >
                 <ArrowRight className="h-4 w-4 rtl:rotate-0 ltr:rotate-180" />
                 <span>{t("رجوع للأقسام")}</span>
@@ -208,9 +196,19 @@ function MenuPage() {
           </div>
         ) : searchResults ? (
           <div>
-            <h2 className="mb-6 text-2xl font-bold text-deep dark:text-foreground">
-              {t("نتائج البحث", "Search Results")} ({searchResults.length})
-            </h2>
+            <div className="mb-6 flex items-center justify-between border-b border-border pb-4">
+              <h2 className="text-2xl font-bold text-deep dark:text-foreground">
+                {t("نتائج البحث")} ({searchResults.length})
+              </h2>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setQ("")}
+                className="rounded-full cursor-pointer"
+              >
+                {t("إلغاء البحث")}
+              </Button>
+            </div>
             {searchResults.length === 0 ? (
               <EmptyState title={t("لا توجد منتجات مطابقة")}>
                 <p>{t("جرب البحث بكلمات أخرى")}</p>
