@@ -117,11 +117,24 @@ function Checkout() {
         } catch {}
       }
 
+      // حفظ بيانات الطلب الأخير محلياً لصفحة الدفع
+      try {
+        sessionStorage.setItem(
+          "cloud-last-order",
+          JSON.stringify({
+            n: res.order_number,
+            p: v("phone"),
+            name: v("name"),
+            t: res.total,
+          })
+        );
+      } catch {}
+
       clear();
       toast.success("تم إرسال الطلب بنجاح");
       navigate({
         to: "/payment",
-        search: { orderId: res.order.id, trackToken: res.order.track_token },
+        search: { order: res.order_number },
       });
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "تعذر إرسال الطلب");
