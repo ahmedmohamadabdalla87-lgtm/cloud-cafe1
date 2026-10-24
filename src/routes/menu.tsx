@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Coffee, LayoutGrid, Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { ProductCard } from "@/components/site/ProductCard";
 import { EmptyState, PageHero } from "@/components/site/ui";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -76,6 +76,25 @@ function MenuPage() {
   const opts = useQuery(optionsQuery);
   const [active, setActive] = useState<string | null>(null);
   const [q, setQ] = useState("");
+
+  // الانتقال التلقائي لأول المنتجات عند الضغط على أي تصنيف
+  useEffect(() => {
+    if (!active) return;
+    const frame = window.requestAnimationFrame(() => {
+      const heading = document.getElementById("menu-category-heading");
+      if (heading) {
+        heading.scrollIntoView({ behavior: "smooth", block: "start" });
+      } else {
+        window.scrollTo({ top: 300, behavior: "smooth" });
+      }
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [active]);
+
+  const handleBackToCategories = () => {
+    setActive(null);
+    window.scrollTo({ top: 250, behavior: "smooth" });
+  };
 
   const norm = (text: string) => text.toLowerCase().replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").trim();
   const nq = norm(q);
@@ -156,7 +175,7 @@ function MenuPage() {
           <div>
             <div
               id="menu-category-heading"
-              className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4"
+              className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4 scroll-mt-24"
             >
               <div>
                 <h2 className="text-3xl font-bold text-deep dark:text-foreground">
@@ -169,7 +188,7 @@ function MenuPage() {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => setActive(null)}
+                onClick={handleBackToCategories}
                 className="gap-2 rounded-full cursor-pointer hover:bg-sky/10"
               >
                 <ArrowRight className="h-4 w-4 rtl:rotate-0 ltr:rotate-180" />
