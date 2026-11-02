@@ -295,7 +295,7 @@ export const registerStaffWithInviteCode = createServerFn({ method: "POST" })
     const { error: staffErr } = await supabaseAdmin.from("staff").upsert({
       user_id: userId,
       email: data.email,
-      display_name: data.display_name || data.email.split("@")[0],
+      display_name: data.display_name || data.email.split("@")[0] || "موظف",
       role: defaultRole,
       is_active: true,
     });

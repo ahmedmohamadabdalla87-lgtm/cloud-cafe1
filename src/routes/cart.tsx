@@ -211,7 +211,7 @@ function CartPage() {
               </div>
 
               <Button asChild className="w-full rounded-2xl h-11 text-sm font-bold cursor-pointer">
-                <Link to="/checkout">{t("متابعة للدفع")}</Link>
+                <Link to="/checkout" search={{ table: undefined }}>{t("متابعة للدفع")}</Link>
               </Button>
             </div>
           </div>

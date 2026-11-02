@@ -17,7 +17,7 @@ import { useOnline } from "@/hooks/use-online";
 
 export const Route = createFileRoute("/checkout")({
   validateSearch: (search: Record<string, unknown>) => ({
-    table: typeof search.table === "string" ? search.table : undefined,
+    table: typeof search["table"] === "string" ? search["table"] : undefined,
   }),
   head: () => ({
     meta: [
@@ -145,7 +145,7 @@ function Checkout() {
 
   return (
     <>
-      <PageHero title="إتمام الطلب" subtitle="الخطوة الأخيرة لتأكيد طلبك" />
+      <PageHero title="إتمام الطلب" eyebrow="الخطوة الأخيرة لتأكيد طلبك" />
       <section className="container-site py-8">
         {!isOnline && (
           <div className="mb-6 flex items-center gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-amber-800 dark:text-amber-200">
