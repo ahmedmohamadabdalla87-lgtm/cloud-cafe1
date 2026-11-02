@@ -54,7 +54,12 @@ function Track() {
     if (!quiet) setBusy(true);
     phoneRef.current = phone;
     try {
-      const r = await track({ data: { order_number, phone } });
+      const token = localStorage.getItem(`cld-token-${order_number.trim().toUpperCase()}`) ?? "";
+      if (!/^[a-f0-9]{48}$/.test(token)) {
+        if (!quiet) toast.error("يمكن تتبع الطلب فقط من الجهاز الذي أُرسل منه");
+        return;
+      }
+      const r = await track({ data: { order_number, phone, token } });
       if (!r.ok) {
         if (!quiet) {
           setRes(null);

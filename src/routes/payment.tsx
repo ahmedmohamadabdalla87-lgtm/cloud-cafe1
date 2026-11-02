@@ -67,6 +67,9 @@ function PaymentPage() {
     if (!TYPES.includes(file.type)) return toast.error("نوع الملف غير مسموح. المسموح: JPG, PNG, PDF");
     if (file.size > MAX) return toast.error("حجم الملف يتجاوز 5 ميجابايت");
     if (!/^CLD-\d+$/i.test(String(fd.get("order_number")).trim())) return toast.error("رقم الطلب غير صحيح");
+    const tok = localStorage.getItem(`cld-token-${String(fd.get("order_number")).trim().toUpperCase()}`);
+    if (!tok) return toast.error("لا يمكن رفع الإيصال إلا من الجهاز الذي أُرسل منه الطلب");
+    fd.set("token", tok);
     fd.set("bank_account_id", bankId);
     fd.set("file", file);
     setBusy(true);
