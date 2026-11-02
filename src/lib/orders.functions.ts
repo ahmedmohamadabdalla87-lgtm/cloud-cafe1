@@ -113,7 +113,7 @@ export const createOrder = createServerFn({ method: "POST" })
         discount: discountAmount,                // حفظ قيمة الخصم
         total: finalTotal,                       // حفظ الإجمالي الصافي
       })
-      .select("id,order_number,total,discount,table_number")
+      .select("id,order_number,total,discount,table_number,access_token")
       .single();
 
     if (error || !order) {
@@ -151,12 +151,14 @@ export const createOrder = createServerFn({ method: "POST" })
       order_number: order.order_number,
       total: Number(order.total),
       discount: Number(order.discount),
+      token: order.access_token,
     };
   });
 
 const trackSchema = z.object({
   order_number: z.string().trim().toUpperCase().regex(/^CLD-\d{1,10}$/),
   phone: z.string().trim().regex(phoneRe),
+  token: z.string().regex(/^[a-f0-9]{48}$/),
 });
 
 export const trackOrder = createServerFn({ method: "POST" })
@@ -166,20 +168,20 @@ export const trackOrder = createServerFn({ method: "POST" })
     const { data: order } = await supabaseAdmin
       .from("orders")
       .select(
-        "id,order_number,customer_name,phone,order_type,table_number,subtotal,promo_code,discount,total,status,payment_status,rejection_reason,created_at",
+        "id,order_number,customer_name,phone,access_token,order_type,table_number,subtotal,promo_code,discount,total,status,payment_status,rejection_reason,created_at",
       )
       .eq("order_number", data.order_number)
       .maybeSingle();
 
     const norm = (s: string) => s.replace(/[^\d]/g, "").slice(-9);
-    if (!order || norm(order.phone) !== norm(data.phone)) return { ok: false as const };
+    if (!order || order.access_token !== data.token || norm(order.phone) !== norm(data.phone)) return { ok: false as const };
 
     const { data: items } = await supabaseAdmin
       .from("order_items")
       .select("product_name,option_name,unit_price,quantity")
       .eq("order_id", order.id);
 
-    const { id: _id, phone: _p, ...safe } = order;
+    const { id: _id, phone: _p, access_token: _t, ...safe } = order;
     return {
       ok: true as const,
       order: {
@@ -207,8 +209,9 @@ export const submitReceipt = createServerFn({ method: "POST" })
         phone: z.string().trim().regex(phoneRe),
         amount: z.coerce.number().positive().max(100_000_000),
         bank_account_id: z.string().uuid(),
+        token: z.string().regex(/^[a-f0-9]{48}$/),
       })
-      .parse(Object.fromEntries(["order_number", "payer_name", "phone", "amount", "bank_account_id"].map((k) => [k, d.get(k)])));
+      .parse(Object.fromEntries(["order_number", "payer_name", "phone", "amount", "bank_account_id", "token"].map((k) => [k, d.get(k)])));
     return { ...fields, file };
   })
   .handler(async ({ data }) => {
@@ -225,11 +228,11 @@ export const submitReceipt = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: order } = await supabaseAdmin
       .from("orders")
-      .select("id,phone,status")
+      .select("id,phone,status,access_token")
       .eq("order_number", data.order_number)
       .maybeSingle();
     const norm = (s: string) => s.replace(/[^\d]/g, "").slice(-9);
-    if (!order || norm(order.phone) !== norm(data.phone))
+    if (!order || order.access_token !== data.token || norm(order.phone) !== norm(data.phone))
       return { ok: false as const, error: "رقم الطلب غير صحيح" };
     if (order.status === "cancelled" || order.status === "completed")
       return { ok: false as const, error: "لا يمكن رفع إيصال لهذا الطلب" };

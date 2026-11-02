@@ -117,6 +117,7 @@ function Checkout() {
         } catch {}
       }
 
+      try { localStorage.setItem(`cld-token-${res.order_number}`, res.token); } catch {}
       // حفظ بيانات الطلب الأخير محلياً لصفحة الدفع
       try {
         sessionStorage.setItem(
