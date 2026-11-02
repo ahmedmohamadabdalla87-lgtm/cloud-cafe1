@@ -29,12 +29,12 @@ export function AdminAnalytics() {
       const [ordersRes, itemsRes] = await Promise.all([
         supabase
           .from("orders")
-          .select("id, order_number, total, subtotal, discount_amount, status, payment_status, created_at")
+          .select("id, order_number, total, subtotal, discount, status, payment_status, created_at")
           .gte("created_at", since.toISOString())
           .order("created_at", { ascending: false }),
         supabase
           .from("order_items")
-          .select("product_name, quantity, total_price, order_id"),
+          .select("product_name, quantity, unit_price, order_id"),
       ]);
 
       const allOrders = ordersRes.data ?? [];
@@ -46,7 +46,7 @@ export function AdminAnalytics() {
       const cancelledOrders = allOrders.filter((o) => o.status === "cancelled");
 
       const grossSales = completedOrders.reduce((sum, o) => sum + Number(o.subtotal || o.total), 0);
-      const totalDiscounts = completedOrders.reduce((sum, o) => sum + Number(o.discount_amount || 0), 0);
+      const totalDiscounts = completedOrders.reduce((sum, o) => sum + Number(o.discount || 0), 0);
       const netSales = completedOrders.reduce((sum, o) => sum + Number(o.total), 0);
       const avgOrderValue = completedOrders.length ? netSales / completedOrders.length : 0;
 
@@ -59,7 +59,7 @@ export function AdminAnalytics() {
         const name = item.product_name;
         if (!productSalesMap[name]) productSalesMap[name] = { qty: 0, revenue: 0 };
         productSalesMap[name].qty += Number(item.quantity);
-        productSalesMap[name].revenue += Number(item.total_price);
+        productSalesMap[name].revenue += Number(item.unit_price) * Number(item.quantity);
       }
 
       const bestSellers = Object.entries(productSalesMap)
@@ -87,7 +87,7 @@ export function AdminAnalytics() {
     const rows = data.orders.map((o) => [
       o.order_number,
       o.subtotal || o.total,
-      o.discount_amount || 0,
+      o.discount || 0,
       o.total,
       new Date(o.created_at).toLocaleString("ar-SA"),
     ]);
