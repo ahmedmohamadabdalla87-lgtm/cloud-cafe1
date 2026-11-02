@@ -29,6 +29,13 @@
       "when": 1791245070339,
       "tag": "0003_kitchen_coupons_tables_logo",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1793630281849,
+      "tag": "0004_migration",
+      "breakpoints": true
     }
   ]
 }
