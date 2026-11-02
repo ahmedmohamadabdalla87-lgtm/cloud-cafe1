@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Loader2, Search, MessageCircle, Bell, Star } from "lucide-react";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -42,6 +42,7 @@ function Track() {
   const track = useServerFn(trackOrder);
   const [busy, setBusy] = useState(false);
   const [res, setRes] = useState<Result | null>(null);
+  const phoneRef = useRef("");
 
   // حالة التقييم والمراجعة
   const [rating, setRating] = useState(5);
@@ -51,6 +52,7 @@ function Track() {
 
   async function fetchStatus(order_number: string, phone: string, quiet = false) {
     if (!quiet) setBusy(true);
+    phoneRef.current = phone;
     try {
       const r = await track({ data: { order_number, phone } });
       if (!r.ok) {
@@ -136,10 +138,10 @@ function Track() {
   useEffect(() => {
     if (!res?.order) return;
     const interval = setInterval(() => {
-      fetchStatus(res.order.order_number, res.order.phone, true);
+      if (phoneRef.current) fetchStatus(res.order.order_number, phoneRef.current, true);
     }, 20_000);
     return () => clearInterval(interval);
-  }, [res?.order?.order_number, res?.order?.phone]);
+  }, [res?.order?.order_number]);
 
   const o = res?.order;
   const stepIdx = o ? STEPS.indexOf(o.status) : -1;
