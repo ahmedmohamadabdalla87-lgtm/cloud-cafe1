@@ -42,10 +42,13 @@ function Checkout() {
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<{ name?: string; phone?: string }>({});
 
+  const [tableLocked, setTableLocked] = useState(false);
   useEffect(() => {
-    if (urlTable) {
-      setTableNumber(urlTable);
+    const t = urlTable || sessionStorage.getItem("cc_table");
+    if (t) {
+      setTableNumber(t);
       setType("dine_in");
+      setTableLocked(true);
     }
   }, [urlTable]);
 
@@ -188,9 +191,11 @@ function Checkout() {
                     name="tableNumber"
                     value={tableNumber}
                     onChange={(e) => setTableNumber(e.target.value)}
+                    readOnly={tableLocked}
                     placeholder="مثال: 5"
-                    className="mt-1"
+                    className={tableLocked ? "mt-1 bg-muted font-bold" : "mt-1"}
                   />
+                  {tableLocked && <p className="mt-1 text-xs text-sky">✓ تم تحديد طاولتك تلقائياً من رمز QR</p>}
                 </div>
               )}
 
