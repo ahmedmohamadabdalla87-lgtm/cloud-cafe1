@@ -4,6 +4,7 @@ import QRCode from "qrcode";
 import { Copy, Download, Plus, Printer } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import logoAsset from "@/assets/cloud-logo.png";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -14,25 +15,69 @@ type T = { id: string; number: string; label: string | null; is_active: boolean 
 
 const linkFor = (n: string) => `${window.location.origin}/menu?table=${encodeURIComponent(n)}`;
 
+const QR_SIZE = 640;
+
 function QR({ t }: { t: T }) {
   const [src, setSrc] = useState("");
   useEffect(() => {
-    QRCode.toDataURL(linkFor(t.number), { width: 600, margin: 2, color: { dark: "#0b2a4a", light: "#ffffff" } }).then(setSrc);
-  }, [t.number]);
+    let alive = true;
+    (async () => {
+      const logo = new Image();
+      logo.src = logoAsset;
+      try { await logo.decode(); } catch { /* draw QR without logo */ }
+      const qr = document.createElement("canvas");
+      qr.width = QR_SIZE;
+      qr.height = QR_SIZE;
+      await QRCode.toCanvas(qr, linkFor(t.number), {
+        width: QR_SIZE, margin: 2, errorCorrectionLevel: "H",
+        color: { dark: "#0b2a4a", light: "#ffffff" },
+      });
+      const ctx = qr.getContext("2d")!;
+      const box = QR_SIZE * 0.26;
+      const pad = QR_SIZE * 0.028;
+      ctx.save();
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect((QR_SIZE - box) / 2, (QR_SIZE - box) / 2, box, box, pad * 2);
+      else ctx.rect((QR_SIZE - box) / 2, (QR_SIZE - box) / 2, box, box);
+      ctx.fill();
+      ctx.restore();
+      const size = box - pad * 2;
+      if (logo.width) ctx.drawImage(logo, (QR_SIZE - size) / 2, (QR_SIZE - size) / 2, size, size);
+      // full branded card: QR + café name underneath
+      const TEXT_H = 190;
+      const card = document.createElement("canvas");
+      card.width = QR_SIZE;
+      card.height = QR_SIZE + TEXT_H;
+      const c2 = card.getContext("2d")!;
+      c2.fillStyle = "#ffffff";
+      c2.fillRect(0, 0, card.width, card.height);
+      c2.drawImage(qr, 0, 0);
+      c2.fillStyle = "#0b2a4a";
+      c2.textAlign = "center";
+      c2.font = "bold 54px sans-serif";
+      c2.fillText("Cloud Café · كلاود كافيه", QR_SIZE / 2, QR_SIZE + 74);
+      c2.font = "600 42px sans-serif";
+      c2.fillStyle = "#3b7bbf";
+      c2.fillText(t.label || `طاولة ${t.number}`, QR_SIZE / 2, QR_SIZE + 140);
+      if (alive) setSrc(card.toDataURL("image/png"));
+    })();
+    return () => { alive = false; };
+  }, [t.number, t.label]);
   const name = t.label || `طاولة ${t.number}`;
 
   function print() {
     const w = window.open("", "_blank", "width=500,height=700");
     if (!w) return;
     w.document.write(`<html dir="rtl"><head><title>${name}</title></head><body style="font-family:sans-serif;text-align:center;padding:30px">
-      <h1 style="margin:0">Cloud Café</h1><h2>${name}</h2><img src="${src}" style="width:320px"/><p>امسح الرمز للطلب من طاولتك</p>
+      <img src="${src}" style="width:340px"/><p>امسح الرمز للطلب من طاولتك</p>
       <script>window.onload=()=>{window.print()}</script></body></html>`);
     w.document.close();
   }
 
   return (
     <div className="flex flex-col items-center gap-3 rounded-2xl border border-border bg-background p-4">
-      {src && <img src={src} alt={`QR ${name}`} className="h-40 w-40" />}
+      {src && <img src={src} alt={`QR ${name}`} className="w-40 rounded-xl" />}
       <p className="font-bold text-deep">{name}</p>
       <p className="w-full truncate text-center text-xs text-muted-foreground" dir="ltr">{linkFor(t.number)}</p>
       <div className="flex flex-wrap justify-center gap-2">
