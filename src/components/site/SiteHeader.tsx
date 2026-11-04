@@ -41,7 +41,7 @@ export function SiteHeader() {
     localStorage.setItem("cloud-theme", next ? "dark" : "light");
   }
 
-  const navLinks = [
+  const navLinks: { to: string; label: string; lgHide?: boolean }[] = [
     { to: "/", label: lang === "ar" ? "الرئيسية" : "Home" },
     { to: "/about", label: lang === "ar" ? "عن كلاود" : "About", lgHide: true },
     { to: "/menu", label: lang === "ar" ? "القائمة" : "Menu" },
