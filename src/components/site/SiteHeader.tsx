@@ -50,7 +50,7 @@ export function SiteHeader() {
     { to: "/gallery", label: lang === "ar" ? "المعرض" : "Gallery", lgHide: true },
     { to: "/location", label: lang === "ar" ? "الموقع" : "Location" },
     { to: "/contact", label: lang === "ar" ? "تواصل" : "Contact" },
-  ] as const;
+  ];
 
   return (
     <header className="sticky top-0 z-40 border-b border-border/60 bg-background/85 backdrop-blur-xl">
