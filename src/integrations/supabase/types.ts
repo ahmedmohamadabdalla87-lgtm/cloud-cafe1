@@ -158,6 +158,30 @@ export type Database = {
         }
         Relationships: []
       }
+      cafe_tables: {
+        Row: {
+          created_at: string
+          id: string
+          is_active: boolean
+          label: string | null
+          number: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          label?: string | null
+          number: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          label?: string | null
+          number?: string
+        }
+        Relationships: []
+      }
       categories: {
         Row: {
           created_at: string

@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import {
-  BarChart3, Image, Landmark, Loader2, LogOut, MessageSquareQuote, Receipt, Settings, ShoppingCart, Tags, UtensilsCrossed, Menu as MenuIcon, X, Users, History, ChefHat, Percent, TrendingUp,
+  BarChart3, Image, Landmark, Loader2, LogOut, MessageSquareQuote, Receipt, Settings, ShoppingCart, Tags, UtensilsCrossed, Menu as MenuIcon, X, Users, History, ChefHat, Percent, TrendingUp, QrCode,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -25,6 +25,7 @@ import { AdminStaff } from "@/components/admin/Staff";
 import { AdminLogs } from "@/components/admin/Logs";
 import { AdminKitchen } from "@/components/admin/Kitchen";
 import { AdminDiscounts } from "@/components/admin/Discounts";
+import { AdminTables } from "@/components/admin/Tables";
 import { registerStaffWithInviteCode } from "@/lib/staff.functions";
 
 export const Route = createFileRoute("/admin")({
@@ -50,6 +51,7 @@ const TABS = [
   { id: "kitchen", label: "المطبخ", icon: ChefHat, perm: "kitchen" },
   { id: "categories", label: "التصنيفات", icon: Tags, perm: "products" },
   { id: "discounts", label: "الخصومات والكوبونات", icon: Percent, perm: "discounts" },
+  { id: "tables", label: "الطاولات و QR", icon: QrCode, perm: "settings" },
   { id: "banks", label: "الحسابات البنكية", icon: Landmark, perm: "banks" },
   { id: "gallery", label: "معرض الصور", icon: Image, perm: "content" },
   { id: "reviews", label: "التقييمات", icon: MessageSquareQuote, perm: "content" },
@@ -338,6 +340,7 @@ function Dashboard({ email, userId, perms }: { email: string; userId: string; pe
         {tab === "kitchen" && <AdminKitchen />}
         {tab === "categories" && <AdminCategories />}
         {tab === "discounts" && <AdminDiscounts />}
+        {tab === "tables" && <AdminTables />}
         {tab === "banks" && <AdminBanks />}
         {tab === "gallery" && <AdminGallery />}
         {tab === "reviews" && <AdminReviews />}
