@@ -1,12 +1,14 @@
 import { useOnline } from "@/hooks/use-online";
 import { WifiOff } from "lucide-react";
 import { useEffect } from "react";
+import { registerAppSW } from "@/lib/register-sw";
 
 export function OfflineBanner() {
   const isOnline = useOnline();
 
   // Remember the table number from a scanned QR link (?table=X) for this visit.
   useEffect(() => {
+    registerAppSW();
     const t = new URLSearchParams(window.location.search).get("table");
     if (t) sessionStorage.setItem("cc_table", t);
   }, []);
