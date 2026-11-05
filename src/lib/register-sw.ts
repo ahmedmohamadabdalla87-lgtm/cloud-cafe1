@@ -33,7 +33,7 @@ export function registerAppSW() {
     void unregisterAppSW();
     return;
   }
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});
-  });
+  const go = () => navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});
+  if (document.readyState === "complete") go();
+  else window.addEventListener("load", go, { once: true });
 }
