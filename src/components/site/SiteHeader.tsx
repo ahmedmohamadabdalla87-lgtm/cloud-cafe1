@@ -41,13 +41,13 @@ export function SiteHeader() {
     localStorage.setItem("cloud-theme", next ? "dark" : "light");
   }
 
-  const navLinks: { to: string; label: string; lgHide?: boolean }[] = [
+  const navLinks: { to: string; label: string }[] = [
     { to: "/", label: lang === "ar" ? "الرئيسية" : "Home" },
-    { to: "/about", label: lang === "ar" ? "عن كلاود" : "About", lgHide: true },
+    { to: "/about", label: lang === "ar" ? "عن كلاود" : "About" },
     { to: "/menu", label: lang === "ar" ? "القائمة" : "Menu" },
     { to: "/track", label: lang === "ar" ? "الطلبات" : "Orders" },
-    { to: "/payment", label: lang === "ar" ? "الدفع" : "Payment", lgHide: true },
-    { to: "/gallery", label: lang === "ar" ? "المعرض" : "Gallery", lgHide: true },
+    { to: "/payment", label: lang === "ar" ? "الدفع" : "Payment" },
+    { to: "/gallery", label: lang === "ar" ? "المعرض" : "Gallery" },
     { to: "/location", label: lang === "ar" ? "الموقع" : "Location" },
     { to: "/contact", label: lang === "ar" ? "تواصل" : "Contact" },
   ];
