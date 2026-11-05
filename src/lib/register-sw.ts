@@ -7,7 +7,7 @@ function isBlockedContext(): boolean {
     return true;
   }
   const h = window.location.hostname.toLowerCase();
-  const first = h.split(".")[0];
+  const first = h.split(".")[0] ?? "";
   const previewDomain = /\.(lovable\.app|gpt-eng\.com|gptengineer\.run)$/.test(h);
   if (previewDomain && /^(?:id-preview|preview)(?:-[a-z0-9]+)?--.+$/.test(first)) return true;
   if (previewDomain && /^project--.+-dev$/.test(first)) return true;
