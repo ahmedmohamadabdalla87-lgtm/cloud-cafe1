@@ -24,6 +24,8 @@ export default defineConfig({
         workbox: {
           globPatterns: ["**/*.{js,css,png,jpg,svg,woff2}"],
           navigateFallback: null,
+          // Build output lives under client/, but files are served from the site root.
+          modifyURLPrefix: { "client/": "/" },
           cleanupOutdatedCaches: true,
           clientsClaim: true,
           skipWaiting: true,
