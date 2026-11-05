@@ -41,40 +41,37 @@ export function SiteHeader() {
     localStorage.setItem("cloud-theme", next ? "dark" : "light");
   }
 
-  const navLinks: { to: string; label: string; lgHide?: boolean }[] = [
+  const navLinks: { to: string; label: string }[] = [
     { to: "/", label: lang === "ar" ? "الرئيسية" : "Home" },
-    { to: "/about", label: lang === "ar" ? "عن كلاود" : "About", lgHide: true },
+    { to: "/about", label: lang === "ar" ? "عن كلاود" : "About" },
     { to: "/menu", label: lang === "ar" ? "القائمة" : "Menu" },
     { to: "/track", label: lang === "ar" ? "الطلبات" : "Orders" },
-    { to: "/payment", label: lang === "ar" ? "الدفع" : "Payment", lgHide: true },
-    { to: "/gallery", label: lang === "ar" ? "المعرض" : "Gallery", lgHide: true },
+    { to: "/payment", label: lang === "ar" ? "الدفع" : "Payment" },
+    { to: "/gallery", label: lang === "ar" ? "المعرض" : "Gallery" },
     { to: "/location", label: lang === "ar" ? "الموقع" : "Location" },
     { to: "/contact", label: lang === "ar" ? "تواصل" : "Contact" },
   ];
 
   return (
     <header className="sticky top-0 z-40 border-b border-border/60 bg-background/85 backdrop-blur-xl">
-      <div className="container-site relative flex h-14 sm:h-15 items-center justify-between gap-1.5 sm:gap-2 py-2">
-        {/* مساحة توازن للجوال (الشعار متمركز فوقها) */}
-        <div className="min-w-8 flex-1 lg:hidden" aria-hidden />
-
-        {/* الشعار — في المنتصف دائماً */}
+      <div className="container-site flex h-14 sm:h-15 items-center justify-between gap-1.5 sm:gap-2 py-2">
+        {/* الشعار في مكانه الأصلي */}
         <Link
           to="/"
-          className="absolute left-1/2 top-1/2 z-10 w-max max-w-[52%] -translate-x-1/2 -translate-y-1/2"
+          className="shrink-0"
           onClick={() => setOpen(false)}
         >
           <Logo />
         </Link>
 
-        {/* روابط التنقل في الشاشات الكبيرة — على جهة البداية */}
+        {/* روابط التنقل في الشاشات الكبيرة */}
         <nav className="hidden min-w-0 items-center gap-0.5 xl:gap-1 lg:flex" aria-label="التنقل الرئيسي">
           {navLinks.map((n) => (
             <Link
               key={n.to}
               to={n.to}
               activeOptions={{ exact: n.to === "/" }}
-              className={`rounded-full px-2.5 py-1.5 text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground hover:bg-secondary/60 xl:text-[13px] ${n.lgHide ? "max-xl:hidden" : ""}`}
+              className="rounded-full px-2.5 py-1.5 text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground hover:bg-secondary/60 xl:text-[13px]"
               activeProps={{ className: "bg-secondary text-secondary-foreground font-bold" }}
             >
               {n.label}
