@@ -108,7 +108,7 @@ function AdminPage() {
   return <Dashboard email={session.user.email ?? ""} userId={session.user.id} perms={perms} />;
 }
 
-{function Login() {
+{function Login() 
   const [mode, setMode] = useState<"in" | "up" | "forgot" | "reset">("in");
   const [busy, setBusy] = useState(false);
   const [showInviteModal, setShowInviteModal] = useState(false);
