@@ -69,8 +69,8 @@ function QR({ t }: { t: T }) {
   function print() {
     const w = window.open("", "_blank", "width=500,height=700");
     if (!w) return;
-    w.document.write(`<html dir="rtl"><head><title>${name}</title></head><body style="font-family:sans-serif;text-align:center;padding:30px">
-      <img src="${src}" style="width:340px"/><p>امسح الرمز للطلب من طاولتك</p>
+    w.document.write(`<html dir="rtl"><head><title>${name}</title><style>@page{size:A4;margin:12mm}html,body{margin:0;height:100%}</style></head><body style="font-family:sans-serif;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%">
+      <img src="${src}" style="width:150mm;max-height:240mm;object-fit:contain"/><p style="font-size:22pt;margin-top:8mm">امسح الرمز للطلب من طاولتك</p>
       <script>window.onload=()=>{window.print()}</script></body></html>`);
     w.document.close();
   }
