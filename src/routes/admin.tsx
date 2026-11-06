@@ -108,23 +108,27 @@ function AdminPage() {
   return <Dashboard email={session.user.email ?? ""} userId={session.user.id} perms={perms} />;
 }
 
-function Login() {
-  const [mode, setMode] = useState<"in" | "up">("in");
+{function Login() {
+  const [mode, setMode] = useState<"in" | "up" | "forgot" | "reset">("in");
   const [busy, setBusy] = useState(false);
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [inviteCode, setInviteCode] = useState("");
   const [pendingUser, setPendingUser] = useState<{ email: string; password: string; name: string } | null>(null);
+  
+  // حالات نسيت كلمة المرور
+  const [forgotEmail, setForgotEmail] = useState("");
+  const [resetCode, setResetCode] = useState("");
+  const [newPassword, setNewPassword] = useState("");
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     const email = String(f.get("email")).trim();
-    const password = String(f.get("password"));
+    const password = String(f.get("password") || "");
     const name = String(f.get("name") || "").trim();
 
-    if (password.length < 8) return toast.error("كلمة المرور يجب أن تكون 8 أحرف على الأقل");
-
     if (mode === "in") {
+      if (password.length < 8) return toast.error("كلمة المرور يجب أن تكون 8 أحرف على الأقل");
       setBusy(true);
       try {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
@@ -132,10 +136,70 @@ function Login() {
       } finally {
         setBusy(false);
       }
-    } else {
+    } else if (mode === "up") {
+      if (password.length < 8) return toast.error("كلمة المرور يجب أن تكون 8 أحرف على الأقل");
       setPendingUser({ email, password, name });
       setInviteCode("");
       setShowInviteModal(true);
+    }
+  }
+
+  // إرسال رمز استعادة كلمة المرور
+  async function handleSendResetCode(e: React.FormEvent) {
+    e.preventDefault();
+    if (!forgotEmail.trim()) return toast.error("يرجى إدخال البريد الإلكتروني المسجل");
+    
+    setBusy(true);
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(forgotEmail.trim());
+      if (error) {
+        toast.error("تعذر إرسال رمز التحقق، تأكد من صحة البريد");
+      } else {
+        toast.success("تم إرسال رمز التحقق إلى بريدك الإلكتروني بنجاح (صالح 10 دقائق)");
+        setMode("reset");
+      }
+    } catch {
+      toast.error("حدث خطأ أثناء إرسال الرمز");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // التحقق من الرمز وتعيين كلمة المرور الجديدة
+  async function handleVerifyAndResetPassword(e: React.FormEvent) {
+    e.preventDefault();
+    if (!resetCode.trim()) return toast.error("يرجى إدخال رمز التحقق المكون من 6 أرقام");
+    if (newPassword.length < 8) return toast.error("كلمة المرور الجديدة يجب أن تكون 8 أحرف على الأقل");
+
+    setBusy(true);
+    try {
+      const { error: verifyErr } = await supabase.auth.verifyOtp({
+        email: forgotEmail.trim(),
+        token: resetCode.trim(),
+        type: "recovery",
+      });
+
+      if (verifyErr) {
+        return toast.error("رمز التحقق غير صحيح أو انتهت صلاحيته");
+      }
+
+      const { error: updateErr } = await supabase.auth.updateUser({
+        password: newPassword,
+      });
+
+      if (updateErr) {
+        return toast.error("تعذر تحديث كلمة المرور");
+      }
+
+      toast.success("تم تغيير كلمة المرور بنجاح! يمكنك الآن تسجيل الدخول.");
+      setMode("in");
+      setForgotEmail("");
+      setResetCode("");
+      setNewPassword("");
+    } catch {
+      toast.error("حدث خطأ أثناء استعادة كلمة المرور");
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -180,53 +244,140 @@ function Login() {
 
   return (
     <div className="grid min-h-screen place-items-center bg-gradient-sky p-6">
-      <form onSubmit={submit} className="w-full max-w-sm space-y-5 rounded-3xl bg-card p-8 shadow-float">
+      <div className="w-full max-w-sm space-y-5 rounded-3xl bg-card p-8 shadow-float">
         <Link to="/"><Logo /></Link>
         <div>
           <h1 className="text-2xl font-bold text-deep">مركز الإدارة</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            {mode === "in" ? "سجّل الدخول للمتابعة" : "إنشاء حساب موظف جديد"}
+            {mode === "in" && "سجّل الدخول للمتابعة"}
+            {mode === "up" && "إنشاء حساب موظف جديد"}
+            {mode === "forgot" && "استعادة كلمة المرور"}
+            {mode === "reset" && "أدخل رمز التحقق وكلمة المرور الجديدة"}
           </p>
         </div>
 
-        {mode === "up" && (
-          <div className="space-y-2">
-            <Label>الاسم (اختياري)</Label>
-            <Input name="name" placeholder="اسم الموظف" className="h-12" />
-          </div>
+        {/* نموذج تسجيل الدخول أو موظف جديد */}
+        {(mode === "in" || mode === "up") && (
+          <form onSubmit={submit} className="space-y-4">
+            {mode === "up" && (
+              <div className="space-y-2">
+                <Label>الاسم (اختياري)</Label>
+                <Input name="name" placeholder="اسم الموظف" className="h-12" />
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <Label>البريد الإلكتروني</Label>
+              <Input name="email" type="email" dir="ltr" required className="h-12" autoComplete="email" />
+            </div>
+
+            <div className="space-y-2">
+              <Label>كلمة المرور</Label>
+              <Input
+                name="password"
+                type="password"
+                dir="ltr"
+                required
+                minLength={8}
+                className="h-12"
+                autoComplete={mode === "in" ? "current-password" : "new-password"}
+              />
+            </div>
+
+            <Button type="submit" size="lg" className="w-full" disabled={busy}>
+              {busy && <Loader2 className="animate-spin ml-2" />}
+              {mode === "in" ? "دخول" : "متابعة تفعيل الحساب"}
+            </Button>
+          </form>
         )}
 
-        <div className="space-y-2">
-          <Label>البريد الإلكتروني</Label>
-          <Input name="email" type="email" dir="ltr" required className="h-12" autoComplete="email" />
+        {/* نموذج طلب رمز الاستعادة */}
+        {mode === "forgot" && (
+          <form onSubmit={handleSendResetCode} className="space-y-4">
+            <div className="space-y-2">
+              <Label>البريد الإلكتروني المسجل</Label>
+              <Input
+                type="email"
+                dir="ltr"
+                required
+                value={forgotEmail}
+                onChange={(e) => setForgotEmail(e.target.value)}
+                placeholder="name@cloudcafe.com"
+                className="h-12"
+              />
+            </div>
+            <Button type="submit" size="lg" className="w-full" disabled={busy}>
+              {busy && <Loader2 className="animate-spin ml-2" />}
+              إرسال رمز التحقق
+            </Button>
+          </form>
+        )}
+
+        {/* نموذج إدخال رمز التحقق وكلمة المرور الجديدة */}
+        {mode === "reset" && (
+          <form onSubmit={handleVerifyAndResetPassword} className="space-y-4">
+            <div className="space-y-2">
+              <Label>رمز التحقق (6 أرقام)</Label>
+              <Input
+                type="text"
+                dir="ltr"
+                required
+                maxLength={6}
+                value={resetCode}
+                onChange={(e) => setResetCode(e.target.value.trim())}
+                placeholder="123456"
+                className="h-12 text-center text-lg font-bold tracking-widest"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>كلمة المرور الجديدة</Label>
+              <Input
+                type="password"
+                dir="ltr"
+                required
+                minLength={8}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                className="h-12"
+              />
+            </div>
+            <Button type="submit" size="lg" className="w-full" disabled={busy}>
+              {busy && <Loader2 className="animate-spin ml-2" />}
+              تأكيد وتغيير كلمة المرور
+            </Button>
+          </form>
+        )}
+
+        {/* روابط التنقل في الأسفل */}
+        <div className="pt-2 border-t border-border/50 space-y-2 text-center text-sm">
+          {mode === "in" ? (
+            <>
+              <button
+                type="button"
+                className="block w-full text-muted-foreground hover:text-deep transition-colors cursor-pointer"
+                onClick={() => setMode("forgot")}
+              >
+                نسيت كلمة المرور؟
+              </button>
+              <button
+                type="button"
+                className="block w-full text-deep font-medium underline cursor-pointer"
+                onClick={() => setMode("up")}
+              >
+                موظف جديد؟ انضم عبر رمز التفعيل
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              className="text-deep font-medium underline cursor-pointer"
+              onClick={() => setMode("in")}
+            >
+              العودة لتسجيل الدخول
+            </button>
+          )}
         </div>
-
-        <div className="space-y-2">
-          <Label>كلمة المرور</Label>
-          <Input
-            name="password"
-            type="password"
-            dir="ltr"
-            required
-            minLength={8}
-            className="h-12"
-            autoComplete={mode === "in" ? "current-password" : "new-password"}
-          />
-        </div>
-
-        <Button type="submit" size="lg" className="w-full" disabled={busy}>
-          {busy && <Loader2 className="animate-spin ml-2" />}
-          {mode === "in" ? "دخول" : "متابعة تفعيل الحساب"}
-        </Button>
-
-        <button
-          type="button"
-          className="w-full text-center text-sm text-deep underline cursor-pointer"
-          onClick={() => setMode(mode === "in" ? "up" : "in")}
-        >
-          {mode === "in" ? "موظف جديد؟ أنشئ حسابك بكود الانضمام" : "لديك حساب بالفعل؟ سجّل الدخول"}
-        </button>
-      </form>
+      </div>
 
       {/* نافذة إدخال رمز تفعيل الموظفين */}
       {showInviteModal && (
