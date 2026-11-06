@@ -271,23 +271,25 @@ export const registerStaffWithInviteCode = createServerFn({ method: "POST" })
       if (list.users.length < 200) break;
     }
 
-    if (!userId) {
-      const { data: newUser, error: createErr } = await supabaseAdmin.auth.admin.createUser({
-        email: data.email,
-        password: data.password,
-        email_confirm: true,
-        user_metadata: { display_name: data.display_name },
-      });
-      if (createErr || !newUser?.user) {
-        return { ok: false as const, error: createErr?.message || "تعذر إنشاء الحساب" };
-      }
-      userId = newUser.user.id;
-    } else {
-      await supabaseAdmin.auth.admin.updateUserById(userId, {
-        password: data.password,
-        email_confirm: true,
-      });
+     // حماية أمنية قاطعة: إذا كان البريد مسجلاً مسبقاً، نمنع تعديل كلمة المرور أو مس الصلاحيات نهائياً
+    if (userId) {
+      return {
+        ok: false as const,
+        error: "هذا البريد الإلكتروني مسجل مسبقاً في النظام. إذا نسيت كلمة المرور، يرجى استخدام خيار (نسيت كلمة المرور) في شاشة الدخول.",
+      };
     }
+
+    // إنشاء حساب الموظف الجديد فقط
+    const { data: newUser, error: createErr } = await supabaseAdmin.auth.admin.createUser({
+      email: data.email,
+      password: data.password,
+      email_confirm: true,
+      user_metadata: { display_name: data.display_name },
+    });
+    if (createErr || !newUser?.user) {
+      return { ok: false as const, error: createErr?.message || "تعذر إنشاء الحساب" };
+    }
+    userId = newUser.user.id;
 
     const defaultRole = "order_manager";
     const defaultPerms = ["orders", "kitchen"];
