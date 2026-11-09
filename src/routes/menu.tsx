@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { categoriesQuery, DEFAULT_SETTINGS, optionsQuery, productsQuery, settingsQuery, type Category } from "@/lib/site";
 import { useLanguage } from "@/lib/language";
+import { ORDERS_PAUSED_MESSAGE } from "@/lib/order-availability";
 
 export const Route = createFileRoute("/menu")({
   head: () => ({
@@ -123,6 +124,11 @@ function MenuPage() {
       <PageHero eyebrow="Cloud Café" title={t("القائمة")} />
 
       <section className="container-site py-10">
+        {s.orders_enabled === false && (
+          <p role="status" className="mb-6 rounded-xl border border-warning/40 bg-warning/10 p-4 text-sm font-semibold text-foreground">
+            {t(ORDERS_PAUSED_MESSAGE)}
+          </p>
+        )}
         {/* شريط البحث */}
         <div className="relative mx-auto mb-10 max-w-xl">
           <Search className="pointer-events-none absolute top-1/2 start-4 h-5 w-5 -translate-y-1/2 text-muted-foreground" />

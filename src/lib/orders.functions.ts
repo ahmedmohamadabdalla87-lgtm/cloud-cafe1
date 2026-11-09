@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { canAcceptOrders, ORDERS_PAUSED_MESSAGE } from "@/lib/order-availability";
 
 const phoneRe = /^[+\d][\d\s-]{6,19}$/;
 
@@ -21,6 +22,11 @@ export const createOrder = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => createOrderSchema.parse(d))
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const { data: settings, error: settingsError } = await supabaseAdmin
+      .from("cafe_settings").select("orders_enabled").eq("id", 1).single();
+    if (settingsError) return { ok: false as const, error: "تعذر التحقق من استقبال الطلبات، حاول لاحقاً" };
+    if (!canAcceptOrders(settings?.orders_enabled)) return { ok: false as const, error: ORDERS_PAUSED_MESSAGE };
 
     // حد أقصى للطلبات من نفس الرقم: 5 طلبات في 10 دقائق
     const since = new Date(Date.now() - 10 * 60_000).toISOString();
@@ -118,6 +124,7 @@ export const createOrder = createServerFn({ method: "POST" })
 
     if (error || !order) {
       console.error(error);
+      if (error?.message.includes(ORDERS_PAUSED_MESSAGE)) return { ok: false as const, error: ORDERS_PAUSED_MESSAGE };
       return { ok: false as const, error: "تعذر إنشاء الطلب" };
     }
 

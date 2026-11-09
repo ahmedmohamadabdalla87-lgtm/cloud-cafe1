@@ -14,6 +14,7 @@ import { createOrder } from "@/lib/orders.functions";
 import { DEFAULT_SETTINGS, formatPrice, ORDER_TYPE_LABELS, ORDER_TYPES_ALLOWED, settingsQuery, type OrderType } from "@/lib/site";
 import { cn } from "@/lib/utils";
 import { useOnline } from "@/hooks/use-online";
+import { canAcceptOrders, ORDERS_PAUSED_MESSAGE } from "@/lib/order-availability";
 
 export const Route = createFileRoute("/checkout")({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -23,6 +24,10 @@ export const Route = createFileRoute("/checkout")({
     meta: [
       { title: "إتمام الطلب | Cloud Café" },
       { name: "description", content: "أكمل بيانات طلبك من كلاود كافيه." },
+      { property: "og:title", content: "إتمام الطلب | Cloud Café" },
+      { property: "og:description", content: "أكمل بيانات طلبك من كلاود كافيه." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
       { name: "robots", content: "noindex" },
     ],
   }),
@@ -34,6 +39,7 @@ function Checkout() {
   const { table: urlTable } = Route.useSearch();
   const { items, subtotal, discount, total, promo, clear } = useCart();
   const { data: s = DEFAULT_SETTINGS } = useQuery(settingsQuery);
+  const ordersEnabled = canAcceptOrders(s.orders_enabled);
   const create = useServerFn(createOrder);
   const navigate = useNavigate();
 
@@ -66,6 +72,10 @@ function Checkout() {
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (!ordersEnabled) {
+      toast.error(ORDERS_PAUSED_MESSAGE);
+      return;
+    }
     if (!isOnline) {
       toast.error("لا يمكن إرسال الطلب بدون اتصال بالإنترنت");
       return;
@@ -151,6 +161,11 @@ function Checkout() {
     <>
       <PageHero title="إتمام الطلب" eyebrow="الخطوة الأخيرة لتأكيد طلبك" />
       <section className="container-site py-8">
+        {!ordersEnabled && (
+          <p role="status" className="mb-6 rounded-xl border border-warning/40 bg-warning/10 p-4 text-sm font-semibold text-foreground">
+            {ORDERS_PAUSED_MESSAGE}
+          </p>
+        )}
         {!isOnline && (
           <div className="mb-6 flex items-center gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-amber-800 dark:text-amber-200">
             <WifiOff className="h-5 w-5 shrink-0" />
@@ -217,8 +232,8 @@ function Checkout() {
               </div>
             </div>
 
-            <Button type="submit" size="lg" className="w-full text-base" disabled={busy || !isOnline}>
-              {!isOnline ? (
+            <Button type="submit" size="lg" className="w-full text-base" disabled={busy || !isOnline || !ordersEnabled}>
+              {!ordersEnabled ? "استقبال الطلبات متوقف حالياً" : !isOnline ? (
                 <>
                   <WifiOff className="ml-2 h-4 w-4" />
                   يلزم الاتصال بالإنترنت لتأكيد الطلب

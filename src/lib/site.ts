@@ -34,6 +34,7 @@ export const DEFAULT_SETTINGS: Settings = {
   facebook: "",
   tiktok: "",
   logo_url: null,
+  orders_enabled: true,
   currency: "SDG",
   updated_at: "",
 };
@@ -71,6 +72,9 @@ export const settingsQuery = queryOptions({
     }
   },
   staleTime: 60_000,
+  refetchInterval: 15_000,
+  refetchOnWindowFocus: "always",
+  refetchOnReconnect: "always",
 });
 
 export const categoriesQuery = queryOptions({
