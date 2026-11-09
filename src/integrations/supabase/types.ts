@@ -102,6 +102,7 @@ export type Database = {
           name: string
           name_ar: string
           opening_hours: string
+          orders_enabled: boolean
           phone: string
           plus_code: string
           rating: number
@@ -125,6 +126,7 @@ export type Database = {
           name?: string
           name_ar?: string
           opening_hours?: string
+          orders_enabled?: boolean
           phone?: string
           plus_code?: string
           rating?: number
@@ -148,6 +150,7 @@ export type Database = {
           name?: string
           name_ar?: string
           opening_hours?: string
+          orders_enabled?: boolean
           phone?: string
           plus_code?: string
           rating?: number

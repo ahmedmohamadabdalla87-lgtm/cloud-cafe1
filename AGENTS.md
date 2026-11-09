@@ -8,3 +8,5 @@
 > Commits you push to the connected branch sync back to Lovable and show up in
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
+
+- New order availability is stored in café settings, changed through existing settings permissions, and checked by both the submission handler and an insert-only database trigger so pausing never blocks existing order updates.

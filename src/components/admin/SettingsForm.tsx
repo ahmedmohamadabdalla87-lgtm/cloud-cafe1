@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import type { Settings } from "@/lib/site";
 import { AdminCard, F, uploadMedia } from "./shared";
@@ -58,6 +59,7 @@ export function AdminSettings() {
   });
   const [s, setS] = useState<Settings | null>(null);
   const [busy, setBusy] = useState(false);
+  const [togglingOrders, setTogglingOrders] = useState(false);
   useEffect(() => { if (data) setS(data); }, [data]);
 
   if (isLoading || !s) return <Loader2 className="mx-auto animate-spin text-sky" />;
@@ -67,13 +69,31 @@ export function AdminSettings() {
     const rating = Number(s.rating);
     if (!(rating >= 0 && rating <= 5)) return toast.error("التقييم يجب أن يكون بين 0 و 5");
     setBusy(true);
-    const { id: _id, updated_at: _u, ...rest } = s;
+    const { id: _id, updated_at: _u, orders_enabled: _orders, ...rest } = s;
     const { error } = await supabase.from("cafe_settings").update({ ...rest, rating, reviews_count: Number(s.reviews_count) }).eq("id", 1);
     setBusy(false);
     if (error) return toast.error("تعذر حفظ الإعدادات");
     toast.success("تم حفظ الإعدادات");
     qc.invalidateQueries({ queryKey: ["settings"] });
     qc.invalidateQueries({ queryKey: ["admin", "settings"] });
+  }
+
+  async function toggleOrders(enabled: boolean) {
+    if (!s || togglingOrders) return;
+    setTogglingOrders(true);
+    try {
+      const { data: updated, error } = await supabase.from("cafe_settings")
+        .update({ orders_enabled: enabled }).eq("id", 1).select("orders_enabled").single();
+      if (error || !updated) throw error ?? new Error("تعذر تغيير استقبال الطلبات");
+      setS((current) => current ? { ...current, orders_enabled: updated.orders_enabled } : current);
+      toast.success(enabled ? "تم تشغيل استقبال الطلبات" : "تم إيقاف استقبال الطلبات الجديدة");
+      qc.invalidateQueries({ queryKey: ["settings"] });
+      qc.invalidateQueries({ queryKey: ["admin", "settings"] });
+    } catch {
+      toast.error("تعذر تغيير استقبال الطلبات، حاول مرة أخرى");
+    } finally {
+      setTogglingOrders(false);
+    }
   }
 
   async function handleCleanup() {
@@ -92,6 +112,18 @@ export function AdminSettings() {
 
   return (
     <div className="space-y-6">
+      <AdminCard title="استقبال الطلبات">
+        <div className="flex items-center justify-between gap-4">
+          <label htmlFor="orders-enabled" className="text-sm font-semibold">
+            {s.orders_enabled ? "استقبال الطلبات مفعّل" : "استقبال الطلبات متوقف"}
+          </label>
+          <div className="flex shrink-0 items-center gap-3">
+            {togglingOrders && <Loader2 className="h-4 w-4 animate-spin text-sky" />}
+            <Switch id="orders-enabled" aria-label="استقبال الطلبات" checked={s.orders_enabled}
+              disabled={togglingOrders} onCheckedChange={toggleOrders} />
+          </div>
+        </div>
+      </AdminCard>
       <AdminCard title="شعار الكافيه">
         <div className="flex flex-wrap items-center gap-4">
           <img src={s.logo_url || logoAsset} alt="" className="h-20 w-20 rounded-full border border-border bg-cloud object-contain" />
