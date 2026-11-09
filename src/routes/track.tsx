@@ -28,6 +28,8 @@ export const Route = createFileRoute("/track")({
     meta: [
       { title: "تتبع الطلب | Cloud Café" },
       { name: "description", content: "تحقق من حالة طلبك في كلاود كافيه برقم الطلب ورقم الهاتف." },
+      { property: "og:title", content: "تتبع الطلب | Cloud Café" },
+      { property: "og:description", content: "تحقق من حالة طلبك في كلاود كافيه برقم الطلب ورقم الهاتف." },
       { name: "robots", content: "noindex" },
     ],
   }),

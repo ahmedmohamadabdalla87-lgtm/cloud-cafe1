@@ -13,6 +13,8 @@ export const Route = createFileRoute("/favorites")({
     meta: [
       { title: "قائمة المفضلة | Cloud Café" },
       { name: "description", content: "منتجاتك ومشروباتك المفضلة المحفوظة في كلاود كافيه." },
+      { property: "og:title", content: "قائمة المفضلة | Cloud Café" },
+      { property: "og:description", content: "منتجاتك ومشروباتك المفضلة المحفوظة في كلاود كافيه." },
     ],
   }),
   component: FavoritesPage,
