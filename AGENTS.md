@@ -10,3 +10,4 @@
 <!-- LOVABLE:END -->
 
 - New order availability is stored in café settings, changed through existing settings permissions, and checked by both the submission handler and an insert-only database trigger so pausing never blocks existing order updates.
+- Password recovery uses Cloud Auth email links and a public `/reset-password` page; route recovery events and legacy Site URL links there so recovery sessions never bypass the new-password form.

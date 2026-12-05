@@ -3,3 +3,9 @@
 - [x] Show paused state to customers without affecting existing orders.
 - [x] Test pause/resume acceptance rules; verify menu-to-checkout still works.
 - [ ] Verify actual admin pause/resume and customer readback — blocked: no authorized admin session available; user must sign in to preview.
+
+# Password recovery
+- [x] Replace emailed-code screen with a recovery-link flow and separate new-password page.
+- [x] Keep staff activation separate and preserve existing admin and ordering functionality.
+- [x] Verify validation, invalid links, simulated email request, simulated recovery-link password update and return to login on mobile/desktop; no real inbox available.
+- [ ] Verify a real email link and subsequent sign-in — requires access to a test recovery email.

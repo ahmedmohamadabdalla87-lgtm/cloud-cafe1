@@ -22,6 +22,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { OfflineBanner } from "@/components/OfflineBanner";
 import { InstallPrompt } from "@/components/InstallPrompt";
 import { categoriesQuery, optionsQuery, productsQuery, settingsQuery } from "@/lib/site";
+import { supabase } from "@/integrations/supabase/client";
 
 function NotFoundComponent() {
   return (
@@ -128,7 +129,7 @@ function MainLayout() {
   const { dir } = useLanguage();
   const router = useRouter();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const isAdmin = pathname.startsWith("/admin");
+  const isAdmin = pathname.startsWith("/admin") || pathname === "/reset-password";
 
   // تحميل مسبق للمسارات الأساسية لكي تعمل حتى عند انقطاع الإنترنت
   useEffect(() => {
@@ -187,6 +188,29 @@ function PrefetchInitialData() {
   return null;
 }
 
+function RecoveryRedirect() {
+  const router = useRouter();
+  useEffect(() => {
+    // Preserve old email links that used the Site URL rather than a return path.
+    const hash = new URLSearchParams(window.location.hash.slice(1));
+    if (hash.get("type") === "recovery" && window.location.pathname !== "/reset-password") {
+      window.location.replace(`${window.location.origin}/reset-password${window.location.hash}`);
+      return;
+    }
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "SIGNED_OUT") sessionStorage.removeItem("cloud-recovery-user");
+      if (event === "PASSWORD_RECOVERY" && session) {
+        sessionStorage.setItem("cloud-recovery-user", session.user.id);
+        if (window.location.pathname !== "/reset-password") {
+          void router.navigate({ to: "/reset-password", replace: true });
+        }
+      }
+    });
+    return () => data.subscription.unsubscribe();
+  }, [router]);
+  return null;
+}
+
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
 
@@ -195,6 +219,7 @@ function RootComponent() {
       <LanguageProvider>
         <CartProvider>
           <FavoritesProvider>
+            <RecoveryRedirect />
             <PrefetchInitialData />
             <MainLayout />
           </FavoritesProvider>

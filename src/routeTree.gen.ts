@@ -20,6 +20,7 @@ import { Route as GalleryRouteImport } from './routes/gallery'
 import { Route as LocationRouteImport } from './routes/location'
 import { Route as MenuRouteImport } from './routes/menu'
 import { Route as PaymentRouteImport } from './routes/payment'
+import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as TrackRouteImport } from './routes/track'
 
 const IndexRoute = IndexRouteImport.update({
@@ -77,6 +78,11 @@ const PaymentRoute = PaymentRouteImport.update({
   path: '/payment',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ResetPasswordRoute = ResetPasswordRouteImport.update({
+  id: '/reset-password',
+  path: '/reset-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TrackRoute = TrackRouteImport.update({
   id: '/track',
   path: '/track',
@@ -95,6 +101,7 @@ export interface FileRoutesByFullPath {
   '/location': typeof LocationRoute
   '/menu': typeof MenuRoute
   '/payment': typeof PaymentRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/track': typeof TrackRoute
 }
 export interface FileRoutesByTo {
@@ -109,6 +116,7 @@ export interface FileRoutesByTo {
   '/location': typeof LocationRoute
   '/menu': typeof MenuRoute
   '/payment': typeof PaymentRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/track': typeof TrackRoute
 }
 export interface FileRoutesById {
@@ -124,6 +132,7 @@ export interface FileRoutesById {
   '/location': typeof LocationRoute
   '/menu': typeof MenuRoute
   '/payment': typeof PaymentRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/track': typeof TrackRoute
 }
 export interface FileRouteTypes {
@@ -140,6 +149,7 @@ export interface FileRouteTypes {
     | '/location'
     | '/menu'
     | '/payment'
+    | '/reset-password'
     | '/track'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -154,6 +164,7 @@ export interface FileRouteTypes {
     | '/location'
     | '/menu'
     | '/payment'
+    | '/reset-password'
     | '/track'
   id:
     | '__root__'
@@ -168,6 +179,7 @@ export interface FileRouteTypes {
     | '/location'
     | '/menu'
     | '/payment'
+    | '/reset-password'
     | '/track'
   fileRoutesById: FileRoutesById
 }
@@ -183,6 +195,7 @@ export interface RootRouteChildren {
   LocationRoute: typeof LocationRoute
   MenuRoute: typeof MenuRoute
   PaymentRoute: typeof PaymentRoute
+  ResetPasswordRoute: typeof ResetPasswordRoute
   TrackRoute: typeof TrackRoute
 }
 
@@ -265,6 +278,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PaymentRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/reset-password': {
+      id: '/reset-password'
+      path: '/reset-password'
+      fullPath: '/reset-password'
+      preLoaderRoute: typeof ResetPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/track': {
       id: '/track'
       path: '/track'
@@ -287,6 +307,7 @@ const rootRouteChildren: RootRouteChildren = {
   LocationRoute: LocationRoute,
   MenuRoute: MenuRoute,
   PaymentRoute: PaymentRoute,
+  ResetPasswordRoute: ResetPasswordRoute,
   TrackRoute: TrackRoute,
 }
 export const routeTree = rootRouteImport

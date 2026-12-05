@@ -109,7 +109,7 @@ function AdminPage() {
 }
 
 function Login() {
-  const [mode, setMode] = useState<"in" | "up" | "forgot" | "reset">("in");
+  const [mode, setMode] = useState<"in" | "up" | "forgot" | "sent">("in");
   const [busy, setBusy] = useState(false);
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [inviteCode, setInviteCode] = useState("");
@@ -117,8 +117,6 @@ function Login() {
   
   // حالات نسيت كلمة المرور
   const [forgotEmail, setForgotEmail] = useState("");
-  const [resetCode, setResetCode] = useState("");
-  const [newPassword, setNewPassword] = useState("");
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -144,60 +142,23 @@ function Login() {
     }
   }
 
-  // إرسال رمز استعادة كلمة المرور
-  async function handleSendResetCode(e: React.FormEvent) {
+  // إرسال رابط استعادة كلمة المرور
+  async function handleSendResetLink(e: React.FormEvent) {
     e.preventDefault();
     if (!forgotEmail.trim()) return toast.error("يرجى إدخال البريد الإلكتروني المسجل");
     
     setBusy(true);
     try {
-      const { error } = await supabase.auth.resetPasswordForEmail(forgotEmail.trim());
+      const { error } = await supabase.auth.resetPasswordForEmail(forgotEmail.trim(), {
+        redirectTo: `${window.location.origin}/reset-password`,
+      });
       if (error) {
-        toast.error("تعذر إرسال رمز التحقق، تأكد من صحة البريد");
+        toast.error("تعذر إرسال رابط الاستعادة، حاول مرة أخرى لاحقاً");
       } else {
-        toast.success("تم إرسال رمز التحقق إلى بريدك الإلكتروني بنجاح (صالح 10 دقائق)");
-        setMode("reset");
+        setMode("sent");
       }
     } catch {
-      toast.error("حدث خطأ أثناء إرسال الرمز");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  // التحقق من الرمز وتعيين كلمة المرور الجديدة
-  async function handleVerifyAndResetPassword(e: React.FormEvent) {
-    e.preventDefault();
-    if (!resetCode.trim()) return toast.error("يرجى إدخال رمز التحقق المكون من 6 أرقام");
-    if (newPassword.length < 8) return toast.error("كلمة المرور الجديدة يجب أن تكون 8 أحرف على الأقل");
-
-    setBusy(true);
-    try {
-      const { error: verifyErr } = await supabase.auth.verifyOtp({
-        email: forgotEmail.trim(),
-        token: resetCode.trim(),
-        type: "recovery",
-      });
-
-      if (verifyErr) {
-        return toast.error("رمز التحقق غير صحيح أو انتهت صلاحيته");
-      }
-
-      const { error: updateErr } = await supabase.auth.updateUser({
-        password: newPassword,
-      });
-
-      if (updateErr) {
-        return toast.error("تعذر تحديث كلمة المرور");
-      }
-
-      toast.success("تم تغيير كلمة المرور بنجاح! يمكنك الآن تسجيل الدخول.");
-      setMode("in");
-      setForgotEmail("");
-      setResetCode("");
-      setNewPassword("");
-    } catch {
-      toast.error("حدث خطأ أثناء استعادة كلمة المرور");
+      toast.error("حدث خطأ أثناء إرسال رابط الاستعادة");
     } finally {
       setBusy(false);
     }
@@ -252,7 +213,7 @@ function Login() {
             {mode === "in" && "سجّل الدخول للمتابعة"}
             {mode === "up" && "إنشاء حساب موظف جديد"}
             {mode === "forgot" && "استعادة كلمة المرور"}
-            {mode === "reset" && "أدخل رمز التحقق وكلمة المرور الجديدة"}
+            {mode === "sent" && "تحقق من بريدك الإلكتروني"}
           </p>
         </div>
 
@@ -293,7 +254,7 @@ function Login() {
 
         {/* نموذج طلب رمز الاستعادة */}
         {mode === "forgot" && (
-          <form onSubmit={handleSendResetCode} className="space-y-4">
+          <form onSubmit={handleSendResetLink} className="space-y-4">
             <div className="space-y-2">
               <Label>البريد الإلكتروني المسجل</Label>
               <Input
@@ -308,73 +269,44 @@ function Login() {
             </div>
             <Button type="submit" size="lg" className="w-full" disabled={busy}>
               {busy && <Loader2 className="animate-spin ml-2" />}
-              إرسال رمز التحقق
+              إرسال رابط الاستعادة
             </Button>
           </form>
         )}
 
-        {/* نموذج إدخال رمز التحقق وكلمة المرور الجديدة */}
-        {mode === "reset" && (
-          <form onSubmit={handleVerifyAndResetPassword} className="space-y-4">
-            <div className="space-y-2">
-              <Label>رمز التحقق (6 أرقام)</Label>
-              <Input
-                type="text"
-                dir="ltr"
-                required
-                maxLength={6}
-                value={resetCode}
-                onChange={(e) => setResetCode(e.target.value.trim())}
-                placeholder="123456"
-                className="h-12 text-center text-lg font-bold tracking-widest"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label>كلمة المرور الجديدة</Label>
-              <Input
-                type="password"
-                dir="ltr"
-                required
-                minLength={8}
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                className="h-12"
-              />
-            </div>
-            <Button type="submit" size="lg" className="w-full" disabled={busy}>
-              {busy && <Loader2 className="animate-spin ml-2" />}
-              تأكيد وتغيير كلمة المرور
-            </Button>
-          </form>
+        {mode === "sent" && (
+          <p role="status" className="text-sm leading-relaxed text-muted-foreground">
+            إذا كان البريد مسجلاً، ستصلك رسالة تحتوي على رابط لتغيير كلمة المرور. افتح زر «Reset Password» في الرسالة، وتحقق من البريد غير المرغوب فيه إن لم تجدها.
+          </p>
         )}
 
         {/* روابط التنقل في الأسفل */}
         <div className="pt-2 border-t border-border/50 space-y-2 text-center text-sm">
           {mode === "in" ? (
             <>
-              <button
+              <Button variant="ghost"
                 type="button"
                 className="block w-full text-muted-foreground hover:text-deep transition-colors cursor-pointer"
                 onClick={() => setMode("forgot")}
               >
                 نسيت كلمة المرور؟
-              </button>
-              <button
+              </Button>
+              <Button variant="link"
                 type="button"
                 className="block w-full text-deep font-medium underline cursor-pointer"
                 onClick={() => setMode("up")}
               >
                 موظف جديد؟ انضم عبر رمز التفعيل
-              </button>
+              </Button>
             </>
           ) : (
-            <button
+            <Button variant="link"
               type="button"
               className="text-deep font-medium underline cursor-pointer"
               onClick={() => setMode("in")}
             >
               العودة لتسجيل الدخول
-            </button>
+            </Button>
           )}
         </div>
       </div>
