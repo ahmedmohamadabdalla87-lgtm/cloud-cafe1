@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
 import { Logo } from "@/components/site/Logo";
 import { cn } from "@/lib/utils";
@@ -36,6 +37,8 @@ export const Route = createFileRoute("/admin")({
       { name: "description", content: "لوحة إدارة كلاود كافيه." },
       { property: "og:title", content: "مركز الإدارة | Cloud Café" },
       { property: "og:description", content: "لوحة إدارة كلاود كافيه." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       { name: "robots", content: "noindex, nofollow" },
     ],
   }),
@@ -234,9 +237,9 @@ function Login() {
 
             <div className="space-y-2">
               <Label>كلمة المرور</Label>
-              <Input
+              <PasswordInput
+                key={mode}
                 name="password"
-                type="password"
                 dir="ltr"
                 required
                 minLength={8}

@@ -4,7 +4,7 @@ import { Loader2, LockKeyhole } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
 import { Logo } from "@/components/site/Logo";
 import { validateRecoveryPassword } from "@/lib/password-recovery";
@@ -85,11 +85,11 @@ function ResetPasswordPage() {
         {status === "ready" && <form onSubmit={save} className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor="recovery-password">كلمة المرور الجديدة</Label>
-            <Input id="recovery-password" type="password" dir="ltr" autoComplete="new-password" minLength={8} required value={password} onChange={(e) => setPassword(e.target.value)} className="h-12" />
+            <PasswordInput id="recovery-password" dir="ltr" autoComplete="new-password" minLength={8} required value={password} onChange={(e) => setPassword(e.target.value)} className="h-12" />
           </div>
           <div className="space-y-2">
             <Label htmlFor="recovery-confirmation">تأكيد كلمة المرور الجديدة</Label>
-            <Input id="recovery-confirmation" type="password" dir="ltr" autoComplete="new-password" minLength={8} required value={confirmation} onChange={(e) => setConfirmation(e.target.value)} className="h-12" />
+            <PasswordInput id="recovery-confirmation" dir="ltr" autoComplete="new-password" minLength={8} required value={confirmation} onChange={(e) => setConfirmation(e.target.value)} className="h-12" />
           </div>
           <Button type="submit" size="lg" className="w-full" disabled={busy}>
             {busy ? <Loader2 className="animate-spin" /> : <LockKeyhole />} حفظ كلمة المرور
