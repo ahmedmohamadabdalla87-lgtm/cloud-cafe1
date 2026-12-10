@@ -13,4 +13,5 @@
 - [x] Save per-item serving choice and show it in checkout, kitchen, admin and print.
 - [x] Enforce unique transfer references and file fingerprints; support staff review/search.
 - [x] Run 11 rule tests and verify real-product checkout choices on desktop/mobile, takeaway override, paused state, and receipt reference validation; verify database unique indexes. Five legacy receipts remain explicitly unverified; edited images are not detected by exact-byte hashes.
+- [ ] Add per-line quantity splitting between dine-in and takeaway, with separate kitchen/admin/print lines.
 - [ ] Verify actual mixed order submission/readback and receipt upload/reuse rejection — blocked: café ordering is manually paused; no valid new transfer receipt available. Preserve the paused state until the user resumes.
