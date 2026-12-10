@@ -21,6 +21,7 @@ import { ReceiptList } from "./Receipts";
 import { ConfirmDelete } from "./ConfirmDelete";
 import { useServerFn } from "@tanstack/react-start";
 import { deleteOrder } from "@/lib/staff.functions";
+import { servingLabel } from "@/lib/order-serving";
 
 function playOrderAlertSound() {
   try {
@@ -74,7 +75,7 @@ export function AdminOrders({ canDelete = false }: { canDelete?: boolean }) {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("orders")
-        .select("*, order_items(product_name,option_name,quantity,unit_price)")
+        .select("*, order_items(product_name,option_name,quantity,unit_price,serving_type)")
         .order("created_at", { ascending: false })
         .limit(300);
       if (error) throw error;
@@ -242,6 +243,7 @@ export function AdminOrders({ canDelete = false }: { canDelete?: boolean }) {
                         <span>
                           {it.product_name}
                           {it.option_name ? ` (${it.option_name})` : ""} × {it.quantity}
+                          <b className="text-coffee"> · {servingLabel(it.serving_type, o.order_type)}</b>
                         </span>
                         <span>{formatPrice(Number(it.unit_price) * it.quantity)}</span>
                       </li>

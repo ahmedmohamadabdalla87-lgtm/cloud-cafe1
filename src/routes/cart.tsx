@@ -18,6 +18,8 @@ export const Route = createFileRoute("/cart")({
       { name: "description", content: "راجع طلبك في سلة كلاود كافيه." },
       { property: "og:title", content: "السلة | Cloud Café" },
       { property: "og:description", content: "راجع طلبك قبل الإرسال." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
       { name: "robots", content: "noindex" },
     ],
   }),

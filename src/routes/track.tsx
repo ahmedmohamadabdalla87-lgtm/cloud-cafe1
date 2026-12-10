@@ -22,6 +22,7 @@ import {
   type OrderStatus,
 } from "@/lib/site";
 import { cn } from "@/lib/utils";
+import { servingLabel } from "@/lib/order-serving";
 
 export const Route = createFileRoute("/track")({
   head: () => ({
@@ -30,6 +31,8 @@ export const Route = createFileRoute("/track")({
       { name: "description", content: "تحقق من حالة طلبك في كلاود كافيه برقم الطلب ورقم الهاتف." },
       { property: "og:title", content: "تتبع الطلب | Cloud Café" },
       { property: "og:description", content: "تحقق من حالة طلبك في كلاود كافيه برقم الطلب ورقم الهاتف." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
       { name: "robots", content: "noindex" },
     ],
   }),
@@ -263,10 +266,11 @@ function Track() {
             </div>
 
             <ul className="divide-y divide-border rounded-2xl border border-border">
-              {res!.items.map((it, i) => (
+              {res?.items.map((it, i) => (
                 <li key={i} className="flex justify-between gap-3 px-4 py-3 text-sm">
                   <span>
                     {it.product_name} × {it.quantity}
+                    <b className="text-coffee"> · {servingLabel(it.serving_type, o.order_type)}</b>
                   </span>
                   <span>{formatPrice(Number(it.unit_price) * it.quantity, s.currency)}</span>
                 </li>

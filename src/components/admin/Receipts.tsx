@@ -9,20 +9,24 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { StatusBadge } from "@/components/site/ui";
 import { formatPrice, PAYMENT_STATUS_LABELS } from "@/lib/site";
 import { AdminCard } from "./shared";
+import { Input } from "@/components/ui/input";
+import { normalizeTransactionReference } from "@/lib/receipt-identity";
 
 type Row = {
   id: string; order_id: string; payer_name: string; phone: string; amount: number; payment_method: string;
   file_path: string; file_type: string; status: "unpaid" | "pending_review" | "confirmed" | "rejected";
   rejection_reason: string | null; created_at: string; orders: { order_number: string; total: number } | null;
+  transaction_reference: string | null; file_sha256: string | null;
 };
 
-function useReceipts(filter: { orderId?: string; pendingOnly?: boolean }) {
+function useReceipts(filter: { orderId?: string; pendingOnly?: boolean; reference?: string }) {
   return useQuery({
     queryKey: ["admin", "receipts", filter],
     queryFn: async () => {
       let q = supabase.from("payment_receipts").select("*, orders(order_number,total)").order("created_at", { ascending: false }).limit(200);
       if (filter.orderId) q = q.eq("order_id", filter.orderId);
       if (filter.pendingOnly) q = q.eq("status", "pending_review");
+      if (filter.reference) q = q.eq("transaction_reference", normalizeTransactionReference(filter.reference));
       const { data, error } = await q;
       if (error) throw error;
       return data as unknown as Row[];
@@ -32,20 +36,22 @@ function useReceipts(filter: { orderId?: string; pendingOnly?: boolean }) {
 
 export function AdminReceipts() {
   const [pendingOnly, setPendingOnly] = useState(true);
-  const { data = [], isLoading } = useReceipts({ pendingOnly });
+  const [reference, setReference] = useState("");
+  const { data = [], isLoading, isError } = useReceipts({ pendingOnly, reference });
   return (
     <AdminCard
       title="الإيصالات"
-      action={<Button variant="outline" size="sm" onClick={() => setPendingOnly(!pendingOnly)}>{pendingOnly ? "عرض الكل" : "قيد المراجعة فقط"}</Button>}
+      action={<div className="flex flex-wrap gap-2"><Input aria-label="بحث برقم العملية" placeholder="بحث برقم العملية" value={reference} onChange={(e) => setReference(e.target.value)} className="w-56" /><Button variant="outline" size="sm" onClick={() => setPendingOnly(!pendingOnly)}>{pendingOnly ? "عرض الكل" : "قيد المراجعة فقط"}</Button></div>}
     >
-      {isLoading ? <Loader2 className="mx-auto animate-spin text-sky" /> : <Rows rows={data} />}
+      {isLoading ? <Loader2 className="mx-auto animate-spin text-sky" /> : isError ? <p className="text-destructive">تعذر تحميل الإيصالات</p> : <Rows rows={data} />}
     </AdminCard>
   );
 }
 
 export function ReceiptList({ orderId }: { orderId: string }) {
-  const { data = [], isLoading } = useReceipts({ orderId });
+  const { data = [], isLoading, isError } = useReceipts({ orderId });
   if (isLoading) return <Loader2 className="animate-spin text-sky" />;
+  if (isError) return <p className="text-destructive">تعذر تحميل الإيصالات</p>;
   return (
     <div>
       <h3 className="mb-2 text-sm font-bold text-deep">الإيصالات المرفوعة</h3>
@@ -71,6 +77,7 @@ function Rows({ rows }: { rows: Row[] }) {
   async function confirm(r: Row) {
     setBusy(true);
     const a = await supabase.from("payment_receipts").update({ status: "confirmed", reviewed_at: new Date().toISOString(), rejection_reason: null }).eq("id", r.id);
+    if (a.error) { setBusy(false); return toast.error("تعذر تأكيد الدفع"); }
     const b = await supabase.from("orders").update({ payment_status: "confirmed", status: "payment_confirmed", rejection_reason: null }).eq("id", r.order_id);
     setBusy(false);
     if (a.error || b.error) return toast.error("تعذر تأكيد الدفع");
@@ -83,6 +90,7 @@ function Rows({ rows }: { rows: Row[] }) {
     if (reason.trim().length < 3) return toast.error("يرجى كتابة سبب الرفض");
     setBusy(true);
     const a = await supabase.from("payment_receipts").update({ status: "rejected", rejection_reason: reason.trim(), reviewed_at: new Date().toISOString() }).eq("id", rejecting.id);
+    if (a.error) { setBusy(false); return toast.error("تعذر رفض الإيصال"); }
     const b = await supabase.from("orders").update({ payment_status: "rejected", status: "awaiting_payment", rejection_reason: reason.trim() }).eq("id", rejecting.order_id);
     setBusy(false);
     if (a.error || b.error) return toast.error("تعذر رفض الإيصال");
@@ -103,6 +111,10 @@ function Rows({ rows }: { rows: Row[] }) {
                 <StatusBadge tone={r.status === "confirmed" ? "success" : r.status === "rejected" ? "danger" : "warning"}>{PAYMENT_STATUS_LABELS[r.status]}</StatusBadge>
               </div>
               <p>{r.payer_name} · <span dir="ltr">{r.phone}</span> · {r.payment_method}</p>
+              {r.transaction_reference && <p>رقم العملية: <b dir="ltr">{r.transaction_reference}</b></p>}
+              {r.transaction_reference && r.file_sha256 ? (
+                <p className="text-xs font-semibold text-success">رقم العملية والملف غير مكررين في الإيصالات المفحوصة — يلزم التحقق من التحويل البنكي</p>
+              ) : <p className="text-xs font-semibold text-warning">إيصال قديم: لم يُفحص التكرار تلقائياً؛ راجع رقم العملية قبل التأكيد</p>}
               <p>
                 المبلغ المحوّل: <b>{formatPrice(r.amount)}</b>
                 {r.orders && <span className={Number(r.amount) < Number(r.orders.total) ? "text-destructive" : "text-muted-foreground"}> (قيمة الطلب {formatPrice(r.orders.total)})</span>}

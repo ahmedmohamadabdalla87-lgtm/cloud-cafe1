@@ -12,6 +12,8 @@ export const Route = createFileRoute("/location")({
       { name: "description", content: "موقع كلاود كافيه: MGXC+F9P، شارع النيل، أم درمان، السودان." },
       { property: "og:title", content: "موقع كلاود كافيه" },
       { property: "og:description", content: "MGXC+F9P — شارع النيل، أم درمان." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
   component: Location,

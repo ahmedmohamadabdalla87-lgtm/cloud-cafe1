@@ -10,6 +10,8 @@ export const Route = createFileRoute("/gallery")({
       { name: "description", content: "صور من كلاود كافيه في شارع النيل بأم درمان." },
       { property: "og:title", content: "معرض صور كلاود كافيه" },
       { property: "og:description", content: "لقطات من أجواء كلاود كافيه." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
   component: Gallery,

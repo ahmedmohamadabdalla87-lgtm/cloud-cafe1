@@ -12,6 +12,8 @@ export const Route = createFileRoute("/contact")({
       { name: "description", content: "تواصل مع كلاود كافيه في أم درمان: +249 91 262 0934." },
       { property: "og:title", content: "تواصل مع كلاود كافيه" },
       { property: "og:description", content: "اتصل بنا أو راسلنا عبر واتساب." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
   component: Contact,

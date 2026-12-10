@@ -12,6 +12,7 @@ import { EmptyState, PageHero, SectionTitle } from "@/components/site/ui";
 import { submitReceipt } from "@/lib/orders.functions";
 import { banksQuery, DEFAULT_SETTINGS, formatPrice, settingsQuery } from "@/lib/site";
 import { cn } from "@/lib/utils";
+import { normalizeTransactionReference, validTransactionReference } from "@/lib/receipt-identity";
 
 export const Route = createFileRoute("/payment")({
   validateSearch: z.object({ order: z.string().optional() }),
@@ -21,6 +22,8 @@ export const Route = createFileRoute("/payment")({
       { name: "description", content: "حسابات الدفع المعتمدة لكلاود كافيه ورفع إيصال التحويل." },
       { property: "og:title", content: "الدفع | Cloud Café" },
       { property: "og:description", content: "ادفع بالتحويل وارفع الإيصال للتأكيد." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
   component: PaymentPage,
@@ -62,6 +65,7 @@ function PaymentPage() {
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
+    if (!validTransactionReference(normalizeTransactionReference(String(fd.get("transaction_reference") ?? "")))) return toast.error("يرجى إدخال رقم العملية كما يظهر في إشعار التحويل");
     if (!bankId) return toast.error("يرجى اختيار طريقة الدفع");
     if (!file) return toast.error("يرجى اختيار ملف الإيصال");
     if (!TYPES.includes(file.type)) return toast.error("نوع الملف غير مسموح. المسموح: JPG, PNG, PDF");
@@ -107,7 +111,7 @@ function PaymentPage() {
           </EmptyState>
         ) : (
           <div className="grid gap-5 md:grid-cols-2">
-            {banks.data!.map((b) => (
+            {(banks.data ?? []).map((b) => (
               <button
                 type="button"
                 key={b.id}
@@ -164,6 +168,7 @@ function PaymentPage() {
               <div className="space-y-2"><Label>الاسم</Label><Input name="payer_name" defaultValue={prefill.name} key={prefill.name} className="h-12" maxLength={80} required /></div>
               <div className="space-y-2"><Label>رقم الهاتف</Label><Input name="phone" defaultValue={prefill.p} key={prefill.p} dir="ltr" inputMode="tel" className="h-12" maxLength={20} required /></div>
               <div className="space-y-2"><Label>المبلغ المحوّل</Label><Input name="amount" defaultValue={prefill.t} key={String(prefill.t)} type="number" min="1" step="0.01" inputMode="decimal" className="h-12" required /></div>
+              <div className="space-y-2 md:col-span-2"><Label htmlFor="transaction_reference">رقم العملية / إشعار التحويل</Label><Input id="transaction_reference" name="transaction_reference" dir="ltr" maxLength={100} className="h-12" required /></div>
               <div className="space-y-2 md:col-span-2">
                 <Label>طريقة الدفع</Label>
                 <p className="text-sm text-muted-foreground">

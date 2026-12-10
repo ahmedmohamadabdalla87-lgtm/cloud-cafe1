@@ -12,6 +12,8 @@ export const Route = createFileRoute("/about")({
       { name: "description", content: "تعرّف على كلاود كافيه في شارع النيل بأم درمان." },
       { property: "og:title", content: "عن كلاود كافيه" },
       { property: "og:description", content: "مساحة للاستمتاع بالمشروبات والأطعمة في أجواء مريحة بأم درمان." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
   component: About,

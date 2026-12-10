@@ -9,3 +9,8 @@
 - [x] Keep staff activation separate and preserve existing admin and ordering functionality.
 - [x] Verify validation, invalid links, simulated email request, simulated recovery-link password update and return to login on mobile/desktop; no real inbox available.
 - [ ] Verify a real email link and subsequent sign-in — requires access to a test recovery email.
+# Mixed orders and receipt deduplication
+- [x] Save per-item serving choice and show it in checkout, kitchen, admin and print.
+- [x] Enforce unique transfer references and file fingerprints; support staff review/search.
+- [x] Run 11 rule tests and verify real-product checkout choices on desktop/mobile, takeaway override, paused state, and receipt reference validation; verify database unique indexes. Five legacy receipts remain explicitly unverified; edited images are not detected by exact-byte hashes.
+- [ ] Verify actual mixed order submission/readback and receipt upload/reuse rejection — blocked: café ordering is manually paused; no valid new transfer receipt available. Preserve the paused state until the user resumes.

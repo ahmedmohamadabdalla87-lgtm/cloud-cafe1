@@ -15,6 +15,8 @@ export const Route = createFileRoute("/")({
       { name: "description", content: "كلاود كافيه في شارع النيل بأم درمان — مساحة للاستمتاع بالمشروبات والأطعمة في أجواء مريحة. اطلب الآن أونلاين." },
       { property: "og:title", content: "Cloud Café | كلاود كافيه – أم درمان" },
       { property: "og:description", content: "لحظتك تبدأ هنا — مشروبات وأطعمة في أجواء مريحة على شارع النيل." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
   component: Index,

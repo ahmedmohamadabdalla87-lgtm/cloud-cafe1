@@ -8,6 +8,7 @@ import { Switch } from "@/components/ui/switch";
 import { ORDER_TYPE_LABELS, type OrderStatus } from "@/lib/site";
 import { printOrder, type PrintOrder } from "@/lib/print";
 import { AdminCard } from "./shared";
+import { servingLabel } from "@/lib/order-serving";
 
 export function AdminKitchen() {
   const qc = useQueryClient();
@@ -16,7 +17,7 @@ export function AdminKitchen() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("orders")
-        .select("id,order_number,customer_name,phone,order_type,table_number,notes,status,created_at,total,order_items(product_name,option_name,quantity,unit_price)")
+        .select("id,order_number,customer_name,phone,order_type,table_number,notes,status,created_at,total,order_items(product_name,option_name,quantity,unit_price,serving_type)")
         .eq("payment_status", "confirmed")
         .in("status", ["payment_confirmed", "preparing"])
         .order("created_at");
@@ -68,7 +69,7 @@ export function AdminKitchen() {
               </div>
               <ul className="space-y-2 text-lg">
                 {o.order_items.map((it, i) => (
-                  <li key={i}><b className="text-coffee">{it.quantity}×</b> {it.product_name}{it.option_name && <b> ({it.option_name})</b>}</li>
+                  <li key={i}><b className="text-coffee">{it.quantity}×</b> {it.product_name}{it.option_name && <b> ({it.option_name})</b>} <span className="text-sm font-bold text-coffee">· {servingLabel(it.serving_type, o.order_type)}</span></li>
                 ))}
               </ul>
               {o.notes && <p className="rounded-2xl bg-secondary p-3 text-sm"><b>ملاحظات:</b> {o.notes}</p>}

@@ -15,6 +15,8 @@ export const Route = createFileRoute("/favorites")({
       { name: "description", content: "منتجاتك ومشروباتك المفضلة المحفوظة في كلاود كافيه." },
       { property: "og:title", content: "قائمة المفضلة | Cloud Café" },
       { property: "og:description", content: "منتجاتك ومشروباتك المفضلة المحفوظة في كلاود كافيه." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
   component: FavoritesPage,

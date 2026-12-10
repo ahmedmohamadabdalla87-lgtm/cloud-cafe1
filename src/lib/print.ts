@@ -1,14 +1,15 @@
 import { supabase } from "@/integrations/supabase/client";
 import { ORDER_TYPE_LABELS, formatPrice } from "@/lib/site";
+import { servingLabel } from "@/lib/order-serving";
 
-type Item = { product_name: string; option_name: string | null; quantity: number; unit_price: number | string };
+type Item = { product_name: string; option_name: string | null; quantity: number; unit_price: number | string; serving_type?: string | null };
 export type PrintOrder = {
   order_number: string; customer_name: string; phone: string; order_type: keyof typeof ORDER_TYPE_LABELS;
   table_number?: string | null; notes: string | null; total: number | string; discount?: number | string | null;
   promo_code?: string | null; created_at: string; order_items: Item[];
 };
 
-const esc = (s: unknown) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+const esc = (s: unknown) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
 
 export function printOrder(o: PrintOrder, kind: "customer" | "kitchen", logo?: string) {
   const w = window.open("", "_blank", "width=380,height=640");
@@ -17,8 +18,8 @@ export function printOrder(o: PrintOrder, kind: "customer" | "kitchen", logo?: s
   const date = new Date(o.created_at).toLocaleString("ar-EG");
   const disc = Number(o.discount ?? 0);
   const rows = o.order_items.map((it) => kind === "kitchen"
-    ? `<tr><td class="q">${it.quantity}×</td><td>${esc(it.product_name)}${it.option_name ? ` <b>(${esc(it.option_name)})</b>` : ""}</td></tr>`
-    : `<tr><td>${esc(it.product_name)}${it.option_name ? ` (${esc(it.option_name)})` : ""} × ${it.quantity}</td><td class="l">${formatPrice(Number(it.unit_price) * it.quantity)}</td></tr>`).join("");
+    ? `<tr><td class="q">${it.quantity}×</td><td>${esc(it.product_name)}${it.option_name ? ` <b>(${esc(it.option_name)})</b>` : ""} <b>— ${servingLabel(it.serving_type, o.order_type)}</b></td></tr>`
+    : `<tr><td>${esc(it.product_name)}${it.option_name ? ` (${esc(it.option_name)})` : ""} × ${it.quantity} <b>— ${servingLabel(it.serving_type, o.order_type)}</b></td><td class="l">${formatPrice(Number(it.unit_price) * it.quantity)}</td></tr>`).join("");
   const body = kind === "kitchen"
     ? `<h1 class="big">${esc(o.order_number)}</h1><p class="c"><b>${type}</b><br>${date}</p><hr><table>${rows}</table>${o.notes ? `<hr><p><b>ملاحظات:</b> ${esc(o.notes)}</p>` : ""}`
     : `${logo ? `<img src="${esc(logo)}" class="logo">` : ""}<h2 class="c">Cloud Café — كلاود كافيه</h2><p class="c s">أم درمان - شارع النيل | 0912620934</p><hr>
@@ -37,6 +38,6 @@ export function printOrder(o: PrintOrder, kind: "customer" | "kitchen", logo?: s
 }
 
 export async function printOrderById(orderId: string, kind: "customer" | "kitchen", logo?: string) {
-  const { data } = await supabase.from("orders").select("*, order_items(product_name,option_name,quantity,unit_price)").eq("id", orderId).single();
+  const { data } = await supabase.from("orders").select("*, order_items(product_name,option_name,quantity,unit_price,serving_type)").eq("id", orderId).single();
   if (data) printOrder(data as PrintOrder, kind, logo);
 }

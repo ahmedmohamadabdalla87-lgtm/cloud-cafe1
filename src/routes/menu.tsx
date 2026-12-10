@@ -18,6 +18,8 @@ export const Route = createFileRoute("/menu")({
       { name: "description", content: "قائمة كلاود كافيه: القهوة والمشروبات والأطعمة والحلويات. اطلب أونلاين." },
       { property: "og:title", content: "قائمة كلاود كافيه" },
       { property: "og:description", content: "تصفح القائمة وأضف طلبك إلى السلة." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
   component: MenuPage,

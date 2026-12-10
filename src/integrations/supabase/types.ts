@@ -258,6 +258,7 @@ export type Database = {
           product_id: string | null
           product_name: string
           quantity: number
+          serving_type: Database["public"]["Enums"]["order_type"] | null
           unit_price: number
         }
         ComputedFields: never
@@ -270,6 +271,7 @@ export type Database = {
           product_id?: string | null
           product_name: string
           quantity: number
+          serving_type?: Database["public"]["Enums"]["order_type"] | null
           unit_price: number
         }
         Update: {
@@ -281,6 +283,7 @@ export type Database = {
           product_id?: string | null
           product_name?: string
           quantity?: number
+          serving_type?: Database["public"]["Enums"]["order_type"] | null
           unit_price?: number
         }
         Relationships: [
@@ -380,6 +383,7 @@ export type Database = {
           bank_account_id: string | null
           created_at: string
           file_path: string
+          file_sha256: string | null
           file_type: string
           id: string
           order_id: string
@@ -389,6 +393,7 @@ export type Database = {
           rejection_reason: string | null
           reviewed_at: string | null
           status: Database["public"]["Enums"]["payment_status"]
+          transaction_reference: string | null
         }
         ComputedFields: never
         Insert: {
@@ -396,6 +401,7 @@ export type Database = {
           bank_account_id?: string | null
           created_at?: string
           file_path: string
+          file_sha256?: string | null
           file_type: string
           id?: string
           order_id: string
@@ -405,12 +411,14 @@ export type Database = {
           rejection_reason?: string | null
           reviewed_at?: string | null
           status?: Database["public"]["Enums"]["payment_status"]
+          transaction_reference?: string | null
         }
         Update: {
           amount?: number
           bank_account_id?: string | null
           created_at?: string
           file_path?: string
+          file_sha256?: string | null
           file_type?: string
           id?: string
           order_id?: string
@@ -420,6 +428,7 @@ export type Database = {
           rejection_reason?: string | null
           reviewed_at?: string | null
           status?: Database["public"]["Enums"]["payment_status"]
+          transaction_reference?: string | null
         }
         Relationships: [
           {

@@ -1,6 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { canAcceptOrders, ORDERS_PAUSED_MESSAGE } from "@/lib/order-availability";
+import { resolveServingType, type ServingType } from "@/lib/order-serving";
+import { DUPLICATE_RECEIPT_MESSAGE, normalizeTransactionReference, validTransactionReference, receiptFingerprint } from "@/lib/receipt-identity";
 
 const phoneRe = /^[+\d][\d\s-]{6,19}$/;
 
@@ -13,7 +15,7 @@ const createOrderSchema = z
     table_number: z.string().trim().max(20).nullable().optional(),
     promo_code: z.string().trim().toUpperCase().nullable().optional(),
     items: z
-      .array(z.object({ productId: z.string().uuid(), optionId: z.string().uuid().nullable().optional(), quantity: z.number().int().min(1).max(50) }))
+      .array(z.object({ productId: z.string().uuid(), optionId: z.string().uuid().nullable().optional(), quantity: z.number().int().min(1).max(50), servingType: z.enum(["dine_in", "takeaway"]).optional() }))
       .min(1)
       .max(40),
   });
@@ -51,7 +53,7 @@ export const createOrder = createServerFn({ method: "POST" })
       .from("product_options")
       .select("id,product_id,name,price,is_active")
       .in("product_id", ids);
-    const lines: { product_id: string; product_name: string; unit_price: number; quantity: number; option_id: string | null; option_name: string | null }[] = [];
+    const lines: { product_id: string; product_name: string; unit_price: number; quantity: number; option_id: string | null; option_name: string | null; serving_type: ServingType }[] = [];
     for (const it of data.items) {
       const p = map.get(it.productId);
       if (!p || !p.is_active || !p.is_available)
@@ -60,10 +62,10 @@ export const createOrder = createServerFn({ method: "POST" })
       if (pOpts.length > 0) {
         const o = pOpts.find((x) => x.id === it.optionId);
         if (!o) return { ok: false as const, error: `يرجى اختيار الحجم لـ ${p.name} (حدّث السلة)` };
-        lines.push({ product_id: p.id, product_name: p.name, unit_price: Number(o.price), quantity: it.quantity, option_id: o.id, option_name: o.name });
+        lines.push({ product_id: p.id, product_name: p.name, unit_price: Number(o.price), quantity: it.quantity, option_id: o.id, option_name: o.name, serving_type: resolveServingType(data.order_type, it.servingType) });
       } else {
         if (it.optionId) return { ok: false as const, error: "بعض الخيارات لم تعد متاحة، يرجى تحديث السلة" };
-        lines.push({ product_id: p.id, product_name: p.name, unit_price: Number(p.price), quantity: it.quantity, option_id: null, option_name: null });
+        lines.push({ product_id: p.id, product_name: p.name, unit_price: Number(p.price), quantity: it.quantity, option_id: null, option_name: null, serving_type: resolveServingType(data.order_type, it.servingType) });
       }
     }
     
@@ -185,7 +187,7 @@ export const trackOrder = createServerFn({ method: "POST" })
 
     const { data: items } = await supabaseAdmin
       .from("order_items")
-      .select("product_name,option_name,unit_price,quantity")
+      .select("product_name,option_name,unit_price,quantity,serving_type")
       .eq("order_id", order.id);
 
     const { id: _id, phone: _p, access_token: _t, ...safe } = order;
@@ -216,9 +218,10 @@ export const submitReceipt = createServerFn({ method: "POST" })
         phone: z.string().trim().regex(phoneRe),
         amount: z.coerce.number().positive().max(100_000_000),
         bank_account_id: z.string().uuid(),
+        transaction_reference: z.string().transform(normalizeTransactionReference).refine(validTransactionReference, "رقم العملية غير صحيح"),
         token: z.string().regex(/^[a-f0-9]{48}$/),
       })
-      .parse(Object.fromEntries(["order_number", "payer_name", "phone", "amount", "bank_account_id", "token"].map((k) => [k, d.get(k)])));
+      .parse(Object.fromEntries(["order_number", "payer_name", "phone", "amount", "bank_account_id", "token", "transaction_reference"].map((k) => [k, d.get(k)])));
     return { ...fields, file };
   })
   .handler(async ({ data }) => {
@@ -235,13 +238,13 @@ export const submitReceipt = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: order } = await supabaseAdmin
       .from("orders")
-      .select("id,phone,status,access_token")
+      .select("id,phone,status,payment_status,access_token")
       .eq("order_number", data.order_number)
       .maybeSingle();
     const norm = (s: string) => s.replace(/[^\d]/g, "").slice(-9);
     if (!order || order.access_token !== data.token || norm(order.phone) !== norm(data.phone))
       return { ok: false as const, error: "رقم الطلب غير صحيح" };
-    if (order.status === "cancelled" || order.status === "completed")
+    if (order.status === "cancelled" || order.status === "completed" || order.payment_status === "confirmed")
       return { ok: false as const, error: "لا يمكن رفع إيصال لهذا الطلب" };
 
     const { count } = await supabaseAdmin
@@ -256,6 +259,12 @@ export const submitReceipt = createServerFn({ method: "POST" })
       .eq("id", data.bank_account_id)
       .maybeSingle();
     if (!bank || !bank.is_active) return { ok: false as const, error: "يرجى اختيار طريقة الدفع" };
+
+    const fingerprint = await receiptFingerprint(buf);
+    const { data: duplicate, error: duplicateError } = await supabaseAdmin.from("payment_receipts")
+      .select("id").or(`transaction_reference.eq.${data.transaction_reference},file_sha256.eq.${fingerprint}`).limit(1);
+    if (duplicateError) return { ok: false as const, error: "تعذر فحص الإيصال، حاول لاحقاً" };
+    if (duplicate?.length) return { ok: false as const, error: DUPLICATE_RECEIPT_MESSAGE };
 
     const ext = isPdf ? "pdf" : isPng ? "png" : "jpg";
     const path = `${order.id}/${crypto.randomUUID()}.${ext}`;
@@ -276,15 +285,13 @@ export const submitReceipt = createServerFn({ method: "POST" })
       payment_method: bank.bank_name,
       file_path: path,
       file_type: mime,
+      transaction_reference: data.transaction_reference,
+      file_sha256: fingerprint,
     });
     if (error) {
       console.error(error);
       await supabaseAdmin.storage.from("receipts").remove([path]);
-      return { ok: false as const, error: "تعذر حفظ الإيصال" };
+      return { ok: false as const, error: error.code === "23505" ? DUPLICATE_RECEIPT_MESSAGE : "تعذر حفظ الإيصال" };
     }
-    await supabaseAdmin
-      .from("orders")
-      .update({ status: "awaiting_verification", payment_status: "pending_review", rejection_reason: null })
-      .eq("id", order.id);
     return { ok: true as const };
   });
