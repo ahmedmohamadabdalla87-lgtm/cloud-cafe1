@@ -9,13 +9,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { EmptyState, PageHero } from "@/components/site/ui";
+import { ServingQuantity } from "@/components/site/ServingQuantity";
 import { useCart } from "@/lib/cart";
 import { createOrder } from "@/lib/orders.functions";
 import { DEFAULT_SETTINGS, formatPrice, ORDER_TYPE_LABELS, ORDER_TYPES_ALLOWED, settingsQuery, type OrderType } from "@/lib/site";
 import { cn } from "@/lib/utils";
 import { useOnline } from "@/hooks/use-online";
 import { canAcceptOrders, ORDERS_PAUSED_MESSAGE } from "@/lib/order-availability";
-import { resolveServingType, type ServingType } from "@/lib/order-serving";
+import { splitServingQuantities } from "@/lib/order-serving";
 
 export const Route = createFileRoute("/checkout")({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -45,7 +46,7 @@ function Checkout() {
   const navigate = useNavigate();
 
   const [type, setType] = useState<OrderType>("dine_in");
-  const [serving, setServing] = useState<Record<string, ServingType>>({});
+  const [serving, setServing] = useState<Record<string, number>>({});
   const [tableNumber, setTableNumber] = useState(urlTable || "");
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<{ name?: string; phone?: string }>({});
@@ -113,7 +114,12 @@ function Checkout() {
           table_number: type === "dine_in" && tableNumber.trim() ? tableNumber.trim() : null,
           notes: v("notes"),
           promo_code: promo?.code ?? null,
-          items: items.map((i) => ({ productId: i.productId, optionId: i.optionId ?? null, quantity: i.quantity, servingType: resolveServingType(type as ServingType, serving[i.key]) })),
+          items: items.flatMap((i) => splitServingQuantities(type === "takeaway" ? "takeaway" : "dine_in", i.quantity, serving[i.key]).map((line) => ({
+            productId: i.productId,
+            optionId: i.optionId ?? null,
+            quantity: line.quantity,
+            servingType: line.servingType,
+          }))),
         },
       });
 
@@ -257,23 +263,17 @@ function Checkout() {
             <div className="divide-y divide-border text-sm max-h-[300px] overflow-y-auto">
               {items.map((i) => (
                 <div key={i.key} className="py-2.5 flex justify-between gap-3">
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <p className="font-medium">{i.name}</p>
                     {i.optionName && <p className="text-xs text-muted-foreground">{i.optionName}</p>}
                     <p className="text-xs text-muted-foreground">الكمية: {i.quantity}</p>
                     {type === "dine_in" ? (
-                      <div role="group" aria-label={`طريقة تقديم ${i.name}`} className="mt-2 flex gap-1">
-                        {(["dine_in", "takeaway"] as const).map((value) => (
-                          <Button key={value} type="button" size="sm" variant={(serving[i.key] ?? "dine_in") === value ? "default" : "outline"}
-                            aria-pressed={(serving[i.key] ?? "dine_in") === value}
-                            onClick={() => setServing((prev) => ({ ...prev, [i.key]: value }))}>
-                            {value === "dine_in" ? "محلي" : "سفري"}
-                          </Button>
-                        ))}
-                      </div>
+                      <ServingQuantity name={i.name} quantity={i.quantity}
+                        {...(serving[i.key] === undefined ? {} : { dineInQuantity: serving[i.key] })}
+                        onChange={(quantity) => setServing((prev) => ({ ...prev, [i.key]: quantity }))} />
                     ) : <p className="mt-1 font-semibold text-coffee">سفري</p>}
                   </div>
-                  <p className="font-semibold">{formatPrice(i.price * i.quantity, s.currency)}</p>
+                  <p className="shrink-0 font-semibold">{formatPrice(i.price * i.quantity, s.currency)}</p>
                 </div>
               ))}
             </div>

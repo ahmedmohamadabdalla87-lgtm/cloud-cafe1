@@ -17,7 +17,8 @@ const createOrderSchema = z
     items: z
       .array(z.object({ productId: z.string().uuid(), optionId: z.string().uuid().nullable().optional(), quantity: z.number().int().min(1).max(50), servingType: z.enum(["dine_in", "takeaway"]).optional() }))
       .min(1)
-      .max(40),
+      // Each of the existing 40 cart lines may become two serving lines.
+      .max(80),
   });
 
 export const createOrder = createServerFn({ method: "POST" })

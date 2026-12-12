@@ -13,5 +13,6 @@
 - Password recovery uses Cloud Auth email links and a public `/reset-password` page; route recovery events and legacy Site URL links there so recovery sessions never bypass the new-password form.
 - Use the shared PasswordInput for password and confirmation fields so visibility toggles remain consistent without changing form validation or submission.
 - Store per-line serving type separately from the parent order; force all lines to takeaway for takeaway orders so mixed dine-in orders retain one bill and table.
+- Use the shared quantity splitter for checkout counters and submitted lines; complementary counts preserve the cart total and omit empty lines.
 - Normalize receipt references and hash original file bytes with Web Crypto; unique database indexes prevent concurrent reuse, and the insert trigger atomically advances the order without changing existing access policies.
 - Legacy receipts without identity metadata remain reviewable and are explicitly marked unverified; do not claim exact-file deduplication detects edited images or proves bank payment.
