@@ -111,7 +111,7 @@ export function AdminStaff({ selfId }: { selfId: string }) {
   const [busy, setBusy] = useState(false);
 
   // حالة كود الانضمام
-  const [currentCode, setCurrentCode] = useState("CLOUD10");
+  const [currentCode, setCurrentCode] = useState("");
   const [newCodeInput, setNewCodeInput] = useState("");
   const [codeBusy, setCodeBusy] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -229,9 +229,9 @@ export function AdminStaff({ selfId }: { selfId: string }) {
               <span className="text-xs text-muted-foreground block mb-1">الكود الفعّال حالياً:</span>
               <div className="flex items-center gap-2">
                 <span className="font-latin text-xl font-bold tracking-widest text-deep bg-card px-4 py-1.5 rounded-xl border border-border shadow-sm">
-                  {currentCode}
+                  {currentCode || "لم يُعيّن رمز؛ التسجيل متوقف"}
                 </span>
-                <Button variant="outline" size="sm" onClick={handleCopyCode} className="h-9 gap-1.5">
+                <Button variant="outline" size="sm" onClick={handleCopyCode} disabled={!currentCode} className="h-9 gap-1.5">
                   {copied ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
                   {copied ? "تم النسخ" : "نسخ الكود"}
                 </Button>

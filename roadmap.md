@@ -1,3 +1,9 @@
+# Selected security findings
+- [x] Replace log/default invitations with protected configuration; disable automatic first-admin assignment; reject self-granted permissions and non-staff/admin deletion.
+- [x] Verify 20 rule tests, live browser rejection of default invitation, private invitation grants, preserved admin, and successful build; mark five selected findings fixed. Real privileged staff mutations remain untested without an authorized session.
+- [ ] Restrict bank destination editing — requires user approval to remove bank managers' existing write access.
+- [ ] Restrict payment-state changes to payment reviewers — requires user approval to remove order/kitchen staff's existing payment write access.
+
 # Manual order availability
 - [x] Add persistent manual admin switch and enforce it for new orders.
 - [x] Show paused state to customers without affecting existing orders.

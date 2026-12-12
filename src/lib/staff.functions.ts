@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { staffTargetError, inviteCodeMatches } from "./staff-security";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 const PERMS = ["orders", "payments", "kitchen", "products", "discounts", "banks", "content", "settings", "staff", "logs"] as const;
@@ -30,6 +31,8 @@ export const addStaff = createServerFn({ method: "POST" })
       if (list.users.length < 200) break;
     }
     if (!userId) return { ok: false as const, error: "لا يوجد حساب بهذا البريد. اطلب من الموظف إنشاء حساب من صفحة الإدارة أولاً." };
+    const selfError = staffTargetError("edit", context.userId, userId, true, false);
+    if (selfError) return { ok: false as const, error: selfError };
     const { error } = await supabaseAdmin.from("staff").upsert({
       user_id: userId, email: data.email, display_name: data.display_name, role: data.role, is_active: true,
     });
@@ -105,18 +108,11 @@ export const deleteStaff = createServerFn({ method: "POST" })
     }
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    // التحقق من ألا يتم حذف المدير الوحيد للنظام
-    const { data: allAdmins } = await supabaseAdmin
-      .from("user_roles")
-      .select("id, user_id")
-      .eq("role", "admin");
-
-    const isTargetAdmin = allAdmins?.some((a) => a.user_id === data.user_id);
-    if (isTargetAdmin && (allAdmins?.length ?? 0) <= 1) {
-      return { ok: false as const, error: "لا يمكن حذف هذا الحساب لأنه المدير الوحيد للنظام" };
-    }
-
-    const { data: s } = await supabaseAdmin.from("staff").select("email").eq("user_id", data.user_id).maybeSingle();
+    const { data: s, error: staffError } = await supabaseAdmin.from("staff").select("email").eq("user_id", data.user_id).maybeSingle();
+    const { data: targetAdmins, error: roleError } = await supabaseAdmin.from("user_roles").select("id").eq("user_id", data.user_id).eq("role", "admin");
+    if (staffError || roleError) return { ok: false as const, error: "تعذر التحقق من حساب الموظف" };
+    const targetError = staffTargetError("delete", context.userId, data.user_id, !!s, !!targetAdmins?.length);
+    if (targetError) return { ok: false as const, error: targetError };
 
     // حذف الصلاحيات وسجل الموظف والدور
     await supabaseAdmin.from("staff_permissions").delete().eq("user_id", data.user_id);
@@ -196,16 +192,9 @@ export const getStaffInviteCode = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     await must(context, "staff");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data } = await supabaseAdmin
-      .from("activity_log")
-      .select("details")
-      .eq("entity", "settings")
-      .eq("entity_id", "staff_invite_code")
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    const code = (data?.details as any)?.code || "CLOUD10";
+    const { data, error } = await supabaseAdmin.from("staff_invitation_settings").select("code").eq("id", 1).maybeSingle();
+    if (error) throw new Error("تعذر تحميل رمز الانضمام");
+    const code = data?.code ?? "";
     return { ok: true as const, code };
   });
 
@@ -222,14 +211,7 @@ export const updateStaffInviteCode = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const cleanCode = data.code.trim().toUpperCase();
 
-    const { error } = await supabaseAdmin.from("activity_log").insert({
-      actor_id: context.userId,
-      actor_email: (context.claims as any)?.email ?? null,
-      action: "تغيير كود انضمام الموظفين",
-      entity: "settings",
-      entity_id: "staff_invite_code",
-      details: { code: cleanCode },
-    });
+    const { error } = await supabaseAdmin.from("staff_invitation_settings").upsert({ id: 1, code: cleanCode });
 
     if (error) return { ok: false as const, error: "تعذر حفظ الكود الجديد" };
     return { ok: true as const, code: cleanCode };
@@ -248,18 +230,9 @@ export const registerStaffWithInviteCode = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    const { data: codeLog } = await supabaseAdmin
-      .from("activity_log")
-      .select("details")
-      .eq("entity", "settings")
-      .eq("entity_id", "staff_invite_code")
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    const validCode = ((codeLog?.details as any)?.code || "CLOUD10").toUpperCase();
-
-    if (data.code.trim().toUpperCase() !== validCode) {
+    const { data: invitation, error: inviteError } = await supabaseAdmin.from("staff_invitation_settings").select("code").eq("id", 1).maybeSingle();
+    const validCode = invitation?.code;
+    if (inviteError || !inviteCodeMatches(validCode, data.code)) {
       return { ok: false as const, error: "رمز التفعيل غير صحيح، يرجى مراجعة إدارة الكافيه للحصول على الرمز الحالي" };
     }
 
@@ -314,7 +287,7 @@ export const registerStaffWithInviteCode = createServerFn({ method: "POST" })
     await supabaseAdmin.from("activity_log").insert({
       actor_id: userId,
       actor_email: data.email,
-      action: `انضمام موظف جديد بكود ${validCode}`,
+      action: "انضمام موظف جديد بكود الدعوة",
       entity: "staff",
       entity_id: userId,
       details: { role: defaultRole, permissions: defaultPerms },

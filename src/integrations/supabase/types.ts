@@ -633,6 +633,22 @@ export type Database = {
         }
         Relationships: []
       }
+      staff_invitation_settings: {
+        Row: {
+          code: string | null
+          id: number
+        }
+        ComputedFields: never
+        Insert: {
+          code?: string | null
+          id?: number
+        }
+        Update: {
+          code?: string | null
+          id?: number
+        }
+        Relationships: []
+      }
       staff_permissions: {
         Row: {
           permission: string

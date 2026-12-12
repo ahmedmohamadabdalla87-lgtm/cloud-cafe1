@@ -16,3 +16,6 @@
 - Use the shared quantity splitter for checkout counters and submitted lines; complementary counts preserve the cart total and omit empty lines.
 - Normalize receipt references and hash original file bytes with Web Crypto; unique database indexes prevent concurrent reuse, and the insert trigger atomically advances the order without changing existing access policies.
 - Legacy receipts without identity metadata remain reviewable and are explicitly marked unverified; do not claim exact-file deduplication detects edited images or proves bank payment.
+- Staff invitations use service-only staff_invitation_settings, never activity logs or a default code, so log writers cannot mint staff access.
+- Admin bootstrap only checks existing roles and never assigns them, because first-visitor ownership is unsafe after setup.
+- Check staff mutation targets before privileged writes: no self-editing, and deletion requires a non-admin staff record to protect unrelated accounts.

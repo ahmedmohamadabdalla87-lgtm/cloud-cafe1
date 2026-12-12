@@ -85,7 +85,7 @@ function AdminPage() {
     setIsAdmin(null);
     (async () => {
       const uid = session.user.id;
-      const { data: owner } = await supabase.rpc("claim_first_admin");
+      const { data: owner } = await supabase.rpc("has_role", { _user_id: uid, _role: "admin" });
       if (owner) { setPerms(["*"]); setIsAdmin(true); return; }
       const { data: staff } = await supabase.rpc("is_staff", { _uid: uid });
       if (!staff) { setIsAdmin(false); return; }
@@ -329,7 +329,7 @@ function Login() {
               <div className="space-y-1">
                 <Input
                   autoFocus
-                  placeholder="مثال: CLOUD10"
+                  placeholder="رمز الانضمام المعتمد"
                   value={inviteCode}
                   onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
                   className="h-12 text-center text-lg font-bold tracking-widest uppercase"
