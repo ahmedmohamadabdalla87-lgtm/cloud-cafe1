@@ -10,6 +10,7 @@ import { DEFAULT_SETTINGS, productsQuery, settingsQuery } from "@/lib/site";
 
 export const Route = createFileRoute("/")({
   head: () => ({
+    links: [{ rel: "preload", as: "image", href: heroImg, fetchPriority: "high" }],
     meta: [
       { title: "Cloud Café | كلاود كافيه – أم درمان" },
       { name: "description", content: "كلاود كافيه في شارع النيل بأم درمان — مساحة للاستمتاع بالمشروبات والأطعمة في أجواء مريحة. اطلب الآن أونلاين." },
@@ -35,11 +36,13 @@ function Index() {
           alt="فنجان قهوة يتصاعد بخاره نحو السحاب"
           width={1600}
           height={1104}
+          fetchPriority="high"
+          loading="eager"
           className="absolute inset-0 h-full w-full object-cover object-left"
         />
         <div className="absolute inset-0 bg-gradient-to-l from-background via-background/70 to-transparent" />
         <div className="container-site relative flex min-h-[78vh] items-center py-20">
-          <div className="max-w-xl animate-rise">
+          <div className="max-w-xl">
             <p className="font-latin text-2xl text-deep md:text-3xl">{s.name}</p>
             <p className="mb-6 text-sm font-semibold text-coffee">{s.name_ar}</p>
             <h1 className="text-5xl leading-tight font-bold text-deep md:text-7xl">{s.hero_title}</h1>

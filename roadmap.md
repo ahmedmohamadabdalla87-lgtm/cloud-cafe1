@@ -1,3 +1,8 @@
+# Homepage LCP
+- [x] Confirm homepage as the worst sufficiently sampled page: attached LCP p75 5.028s (268 readings); exact-window query 5.002s (266 readings), FCP 5.005s (356 readings).
+- [x] Remove external font stylesheet dependency while retaining original typefaces; preload and prioritize the main photo; show first-screen copy without opacity animation.
+- [ ] Verify desktop/mobile rendering, priority/preload behaviour, font loading, and build.
+
 # Selected security findings
 - [x] Replace log/default invitations with protected configuration; disable automatic first-admin assignment; reject self-granted permissions and non-staff/admin deletion.
 - [x] Verify 20 rule tests, live browser rejection of default invitation, private invitation grants, preserved admin, and successful build; mark five selected findings fixed. Real privileged staff mutations remain untested without an authorized session.

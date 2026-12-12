@@ -19,3 +19,5 @@
 - Staff invitations use service-only staff_invitation_settings, never activity logs or a default code, so log writers cannot mint staff access.
 - Admin bootstrap only checks existing roles and never assigns them, because first-visitor ownership is unsafe after setup.
 - Check staff mutation targets before privileged writes: no self-editing, and deletion requires a non-admin staff record to protect unrelated accounts.
+- Serve the existing café fonts from CDN assets via local fonts.css with font-display swap, not a blocking third-party stylesheet, to keep first paint independent of Google Fonts.
+- Preload only the homepage hero image on its own route, set high fetch priority, and keep above-fold copy visible without an opacity entrance animation to avoid delayed LCP.
