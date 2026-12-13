@@ -1,3 +1,11 @@
+# Multi-branch management — this phase only
+- [ ] Review current relationships, permissions, order creation, and admin navigation.
+- [ ] Add branches, staff branch membership, nullable order branch links, and a default branch for new website orders.
+- [ ] Enforce owner/branch isolation in database policies and privileged server mutations; leave legacy unassigned orders owner-only.
+- [ ] Add responsive branch management, manager assignment, and staff branch transfer without replacing current roles.
+- [ ] Test owner, branch manager, employee, cross-branch denial, legacy orders, and unchanged public catalog/order rules.
+- [ ] Report changed files, tables, policies, and verified/unverified checks; do not start payroll, inventory, expenses, or customer branch selection.
+
 # Homepage LCP
 - [x] Confirm homepage as the worst sufficiently sampled page: attached LCP p75 5.028s (268 readings); exact-window query 5.002s (266 readings), FCP 5.005s (356 readings).
 - [x] Remove external font stylesheet dependency while retaining original typefaces; preload and prioritize the main photo; show first-screen copy without opacity animation.
