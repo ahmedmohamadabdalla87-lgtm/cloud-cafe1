@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import {
-  BarChart3, Image, Landmark, Loader2, LogOut, MessageSquareQuote, Receipt, Settings, ShoppingCart, Tags, UtensilsCrossed, Menu as MenuIcon, X, Users, History, ChefHat, Percent, TrendingUp, QrCode,
+  BarChart3, Building2, Image, Landmark, Loader2, LogOut, MessageSquareQuote, Receipt, Settings, ShoppingCart, Tags, UtensilsCrossed, Menu as MenuIcon, X, Users, History, ChefHat, Percent, TrendingUp, QrCode,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -27,6 +27,7 @@ import { AdminLogs } from "@/components/admin/Logs";
 import { AdminKitchen } from "@/components/admin/Kitchen";
 import { AdminDiscounts } from "@/components/admin/Discounts";
 import { AdminTables } from "@/components/admin/Tables";
+import { AdminBranches } from "@/components/admin/Branches";
 import { registerStaffWithInviteCode } from "@/lib/staff.functions";
 
 export const Route = createFileRoute("/admin")({
@@ -47,6 +48,7 @@ export const Route = createFileRoute("/admin")({
 
 const TABS = [
   { id: "overview", label: "نظرة عامة", icon: BarChart3, perm: null },
+  { id: "branches", label: "إدارة الفروع", icon: Building2, perm: "branches" },
   { id: "analytics", label: "التقارير والمبيعات", icon: TrendingUp, perm: "orders" },
   { id: "orders", label: "الطلبات", icon: ShoppingCart, perm: "orders" },
   { id: "receipts", label: "الإيصالات والمدفوعات", icon: Receipt, perm: "payments" },
@@ -69,6 +71,7 @@ function AdminPage() {
   const [session, setSession] = useState<Session | null>(null);
   const [ready, setReady] = useState(false);
   const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
+  const [isOwner, setIsOwner] = useState(false);
   const [perms, setPerms] = useState<string[]>([]);
 
   useEffect(() => {
@@ -81,16 +84,22 @@ function AdminPage() {
   }, []);
 
   useEffect(() => {
-    if (!session) { setIsAdmin(null); return; }
+    if (!session) { setIsAdmin(null); setIsOwner(false); return; }
     setIsAdmin(null);
     (async () => {
       const uid = session.user.id;
       const { data: owner } = await supabase.rpc("has_role", { _user_id: uid, _role: "admin" });
-      if (owner) { setPerms(["*"]); setIsAdmin(true); return; }
+      if (owner) { setIsOwner(true); setPerms(["*"]); setIsAdmin(true); return; }
+      setIsOwner(false);
       const { data: staff } = await supabase.rpc("is_staff", { _uid: uid });
       if (!staff) { setIsAdmin(false); return; }
-      const { data: p } = await supabase.from("staff_permissions").select("permission").eq("user_id", uid);
-      setPerms((p ?? []).map((x: { permission: string }) => x.permission));
+      const [{ data: p }, { data: me }] = await Promise.all([
+        supabase.from("staff_permissions").select("permission").eq("user_id", uid),
+        supabase.from("staff").select("role").eq("user_id", uid).maybeSingle(),
+      ]);
+      const list = (p ?? []).map((x: { permission: string }) => x.permission);
+      if (me?.role === "branch_manager" && !list.includes("branches")) list.push("branches");
+      setPerms(list);
       setIsAdmin(true);
     })();
   }, [session?.user.id]);
@@ -108,7 +117,7 @@ function AdminPage() {
         </div>
       </div>
     );
-  return <Dashboard email={session.user.email ?? ""} userId={session.user.id} perms={perms} />;
+  return <Dashboard email={session.user.email ?? ""} userId={session.user.id} perms={perms} isOwner={isOwner} />;
 }
 
 function Login() {
@@ -117,8 +126,6 @@ function Login() {
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [inviteCode, setInviteCode] = useState("");
   const [pendingUser, setPendingUser] = useState<{ email: string; password: string; name: string } | null>(null);
-  
-  // حالات نسيت كلمة المرور
   const [forgotEmail, setForgotEmail] = useState("");
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
@@ -145,21 +152,16 @@ function Login() {
     }
   }
 
-  // إرسال رابط استعادة كلمة المرور
   async function handleSendResetLink(e: React.FormEvent) {
     e.preventDefault();
     if (!forgotEmail.trim()) return toast.error("يرجى إدخال البريد الإلكتروني المسجل");
-    
     setBusy(true);
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(forgotEmail.trim(), {
         redirectTo: `${window.location.origin}/reset-password`,
       });
-      if (error) {
-        toast.error("تعذر إرسال رابط الاستعادة، حاول مرة أخرى لاحقاً");
-      } else {
-        setMode("sent");
-      }
+      if (error) toast.error("تعذر إرسال رابط الاستعادة، حاول مرة أخرى لاحقاً");
+      else setMode("sent");
     } catch {
       toast.error("حدث خطأ أثناء إرسال رابط الاستعادة");
     } finally {
@@ -171,7 +173,6 @@ function Login() {
     e.preventDefault();
     if (!pendingUser) return;
     if (!inviteCode.trim()) return toast.error("يرجى إدخال رمز التفعيل");
-
     setBusy(true);
     try {
       const res = await registerStaffWithInviteCode({
@@ -182,19 +183,13 @@ function Login() {
           code: inviteCode.trim(),
         },
       });
-
-      if (!res.ok) {
-        return toast.error(res.error);
-      }
-
+      if (!res.ok) return toast.error(res.error);
       toast.success("تم تفعيل حسابك بنجاح! جاري تسجيل الدخول...");
       setShowInviteModal(false);
-
       const { error: signInErr } = await supabase.auth.signInWithPassword({
         email: pendingUser.email,
         password: pendingUser.password,
       });
-
       if (signInErr) {
         toast.error("تم التفعيل. يرجى تسجيل الدخول بكلمة المرور التي اخترتها.");
         setMode("in");
@@ -220,7 +215,6 @@ function Login() {
           </p>
         </div>
 
-        {/* نموذج تسجيل الدخول أو موظف جديد */}
         {(mode === "in" || mode === "up") && (
           <form onSubmit={submit} className="space-y-4">
             {mode === "up" && (
@@ -229,12 +223,10 @@ function Login() {
                 <Input name="name" placeholder="اسم الموظف" className="h-12" />
               </div>
             )}
-
             <div className="space-y-2">
               <Label>البريد الإلكتروني</Label>
               <Input name="email" type="email" dir="ltr" required className="h-12" autoComplete="email" />
             </div>
-
             <div className="space-y-2">
               <Label>كلمة المرور</Label>
               <PasswordInput
@@ -247,7 +239,6 @@ function Login() {
                 autoComplete={mode === "in" ? "current-password" : "new-password"}
               />
             </div>
-
             <Button type="submit" size="lg" className="w-full" disabled={busy}>
               {busy && <Loader2 className="animate-spin ml-2" />}
               {mode === "in" ? "دخول" : "متابعة تفعيل الحساب"}
@@ -255,7 +246,6 @@ function Login() {
           </form>
         )}
 
-        {/* نموذج طلب رمز الاستعادة */}
         {mode === "forgot" && (
           <form onSubmit={handleSendResetLink} className="space-y-4">
             <div className="space-y-2">
@@ -283,38 +273,24 @@ function Login() {
           </p>
         )}
 
-        {/* روابط التنقل في الأسفل */}
         <div className="pt-2 border-t border-border/50 space-y-2 text-center text-sm">
           {mode === "in" ? (
             <>
-              <Button variant="ghost"
-                type="button"
-                className="block w-full text-muted-foreground hover:text-deep transition-colors cursor-pointer"
-                onClick={() => setMode("forgot")}
-              >
+              <Button variant="ghost" type="button" className="block w-full text-muted-foreground hover:text-deep transition-colors cursor-pointer" onClick={() => setMode("forgot")}>
                 نسيت كلمة المرور؟
               </Button>
-              <Button variant="link"
-                type="button"
-                className="block w-full text-deep font-medium underline cursor-pointer"
-                onClick={() => setMode("up")}
-              >
+              <Button variant="link" type="button" className="block w-full text-deep font-medium underline cursor-pointer" onClick={() => setMode("up")}>
                 موظف جديد؟ انضم عبر رمز التفعيل
               </Button>
             </>
           ) : (
-            <Button variant="link"
-              type="button"
-              className="text-deep font-medium underline cursor-pointer"
-              onClick={() => setMode("in")}
-            >
+            <Button variant="link" type="button" className="text-deep font-medium underline cursor-pointer" onClick={() => setMode("in")}>
               العودة لتسجيل الدخول
             </Button>
           )}
         </div>
       </div>
 
-      {/* نافذة إدخال رمز تفعيل الموظفين */}
       {showInviteModal && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-200">
           <div className="w-full max-w-sm rounded-3xl bg-card p-6 shadow-2xl border border-border space-y-4">
@@ -324,30 +300,21 @@ function Login() {
                 يرجى إدخال رمز الانضمام السري المعتمد لإنشاء وتفعيل حسابك في النظام.
               </p>
             </div>
-
             <form onSubmit={handleConfirmInvite} className="space-y-4">
-              <div className="space-y-1">
-                <Input
-                  autoFocus
-                  placeholder="رمز الانضمام المعتمد"
-                  value={inviteCode}
-                  onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
-                  className="h-12 text-center text-lg font-bold tracking-widest uppercase"
-                  dir="ltr"
-                  required
-                />
-              </div>
-
+              <Input
+                autoFocus
+                placeholder="رمز الانضمام المعتمد"
+                value={inviteCode}
+                onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
+                className="h-12 text-center text-lg font-bold tracking-widest uppercase"
+                dir="ltr"
+                required
+              />
               <div className="flex gap-2">
                 <Button type="submit" className="flex-1" disabled={busy}>
                   {busy ? <Loader2 className="animate-spin ml-2" /> : null} تأكيد وتفعيل
                 </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setShowInviteModal(false)}
-                  disabled={busy}
-                >
+                <Button type="button" variant="outline" onClick={() => setShowInviteModal(false)} disabled={busy}>
                   إلغاء
                 </Button>
               </div>
@@ -359,7 +326,7 @@ function Login() {
   );
 }
 
-function Dashboard({ email, userId, perms }: { email: string; userId: string; perms: string[] }) {
+function Dashboard({ email, userId, perms, isOwner }: { email: string; userId: string; perms: string[]; isOwner: boolean }) {
   const allowed = TABS.filter((t) => !t.perm || perms.includes("*") || perms.includes(t.perm));
   const can = (p: string) => perms.includes("*") || perms.includes(p);
   const [tab, setTab] = useState<Tab>("overview");
@@ -419,6 +386,7 @@ function Dashboard({ email, userId, perms }: { email: string; userId: string; pe
       <main className="min-w-0 p-4 md:p-8">
         <h1 className="mb-6 text-2xl font-bold text-deep md:text-3xl">{TABS.find((t) => t.id === tab)?.label}</h1>
         {tab === "overview" && <AdminOverview onGo={(t) => allowed.some((a) => a.id === t) && setTab(t as Tab)} canOrders={can("orders") || can("payments")} />}
+        {tab === "branches" && <AdminBranches />}
         {tab === "analytics" && <AdminAnalytics />}
         {tab === "orders" && <AdminOrders canDelete={can("orders")} />}
         {tab === "receipts" && <AdminReceipts />}
@@ -431,7 +399,7 @@ function Dashboard({ email, userId, perms }: { email: string; userId: string; pe
         {tab === "gallery" && <AdminGallery />}
         {tab === "reviews" && <AdminReviews />}
         {tab === "settings" && <AdminSettings />}
-        {tab === "staff" && <AdminStaff selfId={userId} />}
+        {tab === "staff" && <AdminStaff selfId={userId} isOwner={isOwner} />}
         {tab === "logs" && <AdminLogs />}
       </main>
     </div>
