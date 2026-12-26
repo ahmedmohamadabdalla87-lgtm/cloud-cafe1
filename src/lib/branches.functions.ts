@@ -1,0 +1,245 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+
+async function getAccess(ctx: { supabase: any; userId: string }) {
+  const { data: owner } = await ctx.supabase.rpc("is_owner", { _uid: ctx.userId });
+  if (owner) return { isOwner: true, branchId: null as string | null, isBranchManager: false };
+
+  const { data: me } = await ctx.supabase
+    .from("staff")
+    .select("branch_id, role, is_active")
+    .eq("user_id", ctx.userId)
+    .maybeSingle();
+
+  if (!me || !me.is_active) throw new Error("غير مصرح");
+  return {
+    isOwner: false,
+    branchId: me.branch_id as string | null,
+    isBranchManager: me.role === "branch_manager",
+  };
+}
+
+const branchFieldsSchema = z.object({
+  name: z.string().trim().min(2, "اسم الفرع مطلوب").max(100),
+  address: z.string().trim().max(250).default(""),
+  phone: z.string().trim().max(40).default(""),
+  whatsapp: z.string().trim().max(40).default(""),
+  opening_hours: z.string().trim().max(120).default(""),
+});
+
+export const listBranches = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const access = await getAccess(context);
+    const q = context.supabase
+      .from("branches")
+      .select("*")
+      .order("is_main", { ascending: false })
+      .order("created_at", { ascending: true });
+
+    const { data, error } = access.isOwner
+      ? await q
+      : await q.eq("id", access.branchId ?? "00000000-0000-0000-0000-000000000000");
+
+    if (error) throw new Error("تعذر تحميل الفروع");
+    return {
+      ok: true as const,
+      isOwner: access.isOwner,
+      myBranchId: access.branchId,
+      isBranchManager: access.isBranchManager,
+      branches: data ?? [],
+    };
+  });
+
+export const createBranch = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) =>
+    branchFieldsSchema
+      .extend({
+        code: z
+          .string()
+          .trim()
+          .toUpperCase()
+          .regex(/^[A-Z0-9_-]{2,20}$/, "الرمز يجب أن يكون حروفاً إنجليزية أو أرقاماً (2-20)"),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const access = await getAccess(context);
+    if (!access.isOwner) return { ok: false as const, error: "إضافة الفروع متاحة للمالك فقط" };
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: created, error } = await supabaseAdmin
+      .from("branches")
+      .insert({
+        name: data.name,
+        code: data.code,
+        address: data.address,
+        phone: data.phone,
+        whatsapp: data.whatsapp,
+        opening_hours: data.opening_hours,
+        is_main: false,
+        is_active: true,
+      })
+      .select("*")
+      .single();
+
+    if (error) {
+      if (error.code === "23505") return { ok: false as const, error: "رمز الفرع مستخدم مسبقاً" };
+      return { ok: false as const, error: "تعذر إنشاء الفرع" };
+    }
+
+    await supabaseAdmin.from("activity_log").insert({
+      actor_id: context.userId,
+      actor_email: (context.claims as any)?.email ?? null,
+      action: "إضافة فرع جديد",
+      entity: "branches",
+      entity_id: created.id,
+      details: { name: created.name, code: created.code },
+    });
+
+    return { ok: true as const, branch: created };
+  });
+
+export const updateBranch = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) =>
+    branchFieldsSchema
+      .extend({
+        id: z.string().uuid(),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const access = await getAccess(context);
+    if (!access.isOwner && !(access.isBranchManager && access.branchId === data.id)) {
+      return { ok: false as const, error: "غير مصرح بتعديل هذا الفرع" };
+    }
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error } = await supabaseAdmin
+      .from("branches")
+      .update({
+        name: data.name,
+        address: data.address,
+        phone: data.phone,
+        whatsapp: data.whatsapp,
+        opening_hours: data.opening_hours,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", data.id);
+
+    if (error) return { ok: false as const, error: "تعذر حفظ بيانات الفرع" };
+
+    await supabaseAdmin.from("activity_log").insert({
+      actor_id: context.userId,
+      actor_email: (context.claims as any)?.email ?? null,
+      action: "تعديل بيانات فرع",
+      entity: "branches",
+      entity_id: data.id,
+      details: { name: data.name },
+    });
+
+    return { ok: true as const };
+  });
+
+export const toggleBranchActive = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) =>
+    z.object({ id: z.string().uuid(), is_active: z.boolean() }).parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const access = await getAccess(context);
+    if (!access.isOwner) return { ok: false as const, error: "تفعيل أو إيقاف الفروع متاح للمالك فقط" };
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: branch } = await supabaseAdmin
+      .from("branches")
+      .select("id, name, is_main")
+      .eq("id", data.id)
+      .maybeSingle();
+
+    if (!branch) return { ok: false as const, error: "الفرع غير موجود" };
+    if (branch.is_main && !data.is_active) {
+      return { ok: false as const, error: "لا يمكن إيقاف الفرع الرئيسي" };
+    }
+
+    const { error } = await supabaseAdmin
+      .from("branches")
+      .update({ is_active: data.is_active, updated_at: new Date().toISOString() })
+      .eq("id", data.id);
+
+    if (error) return { ok: false as const, error: "تعذر تغيير حالة الفرع" };
+
+    await supabaseAdmin.from("activity_log").insert({
+      actor_id: context.userId,
+      actor_email: (context.claims as any)?.email ?? null,
+      action: data.is_active ? "تفعيل فرع" : "إيقاف فرع",
+      entity: "branches",
+      entity_id: data.id,
+      details: { name: branch.name, is_active: data.is_active },
+    });
+
+    return { ok: true as const };
+  });
+
+export const assignBranchManager = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) =>
+    z.object({ branch_id: z.string().uuid(), manager_user_id: z.string().uuid().nullable() }).parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const access = await getAccess(context);
+    if (!access.isOwner) return { ok: false as const, error: "تعيين مدير الفرع متاح للمالك فقط" };
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: branch } = await supabaseAdmin
+      .from("branches")
+      .select("id, name")
+      .eq("id", data.branch_id)
+      .maybeSingle();
+    if (!branch) return { ok: false as const, error: "الفرع غير موجود" };
+
+    if (data.manager_user_id) {
+      const { data: st } = await supabaseAdmin
+        .from("staff")
+        .select("user_id, email, is_active")
+        .eq("user_id", data.manager_user_id)
+        .maybeSingle();
+      if (!st || !st.is_active) {
+        return { ok: false as const, error: "الموظف غير موجود أو غير مفعّل" };
+      }
+
+      // ربط الموظف بالفرع ومنحه دور مدير الفرع وصلاحياته الأساسية
+      const { error: staffErr } = await supabaseAdmin
+        .from("staff")
+        .update({ branch_id: data.branch_id, role: "branch_manager" })
+        .eq("user_id", data.manager_user_id);
+      if (staffErr) return { ok: false as const, error: "تعذر تحديث بيانات المدير" };
+
+      const managerPerms = ["orders", "kitchen", "payments", "staff"];
+      await supabaseAdmin.from("staff_permissions").delete().eq("user_id", data.manager_user_id);
+      await supabaseAdmin
+        .from("staff_permissions")
+        .insert(managerPerms.map((p) => ({ user_id: data.manager_user_id!, permission: p })));
+    }
+
+    const { error } = await supabaseAdmin
+      .from("branches")
+      .update({ manager_user_id: data.manager_user_id, updated_at: new Date().toISOString() })
+      .eq("id", data.branch_id);
+
+    if (error) return { ok: false as const, error: "تعذر تعيين مدير الفرع" };
+
+    await supabaseAdmin.from("activity_log").insert({
+      actor_id: context.userId,
+      actor_email: (context.claims as any)?.email ?? null,
+      action: "تعيين مدير فرع",
+      entity: "branches",
+      entity_id: data.branch_id,
+      details: { branch: branch.name, manager_user_id: data.manager_user_id },
+    });
+
+    return { ok: true as const };
+  });
