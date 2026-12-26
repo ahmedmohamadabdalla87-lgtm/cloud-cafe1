@@ -123,6 +123,8 @@ export function AdminStaff({ selfId, isOwner = false }: { selfId: string; isOwne
   const [codeBusy, setCodeBusy] = useState(false);
   const [copied, setCopied] = useState(false);
 
+  const roleOptions = Object.entries(ROLES).filter(([k]) => isOwner || k !== "branch_manager");
+
   const { data: branchInfo } = useQuery({
     queryKey: ["admin", "branches"],
     queryFn: () => fetchBranches(),
@@ -323,7 +325,7 @@ export function AdminStaff({ selfId, isOwner = false }: { selfId: string; isOwne
           >
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>
-              {Object.entries(ROLES).map(([k, v]) => (
+              {roleOptions.map(([k, v]) => (
                 <SelectItem key={k} value={k}>{v.label}</SelectItem>
               ))}
             </SelectContent>
@@ -413,7 +415,7 @@ export function AdminStaff({ selfId, isOwner = false }: { selfId: string; isOwne
                         >
                           <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
                           <SelectContent>
-                            {Object.entries(ROLES).map(([k, v]) => (
+                            {roleOptions.map(([k, v]) => (
                               <SelectItem key={k} value={k}>{v.label}</SelectItem>
                             ))}
                           </SelectContent>
