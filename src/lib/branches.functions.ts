@@ -28,6 +28,19 @@ const branchFieldsSchema = z.object({
   opening_hours: z.string().trim().max(120).default(""),
 });
 
+export const listPublicBranches = createServerFn({ method: "GET" }).handler(async () => {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data, error } = await supabaseAdmin
+    .from("branches")
+    .select("id, name, address, opening_hours, is_main")
+    .eq("is_active", true)
+    .order("is_main", { ascending: false })
+    .order("created_at", { ascending: true });
+
+  if (error) return [];
+  return data ?? [];
+});
+
 export const listBranches = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
@@ -211,7 +224,6 @@ export const assignBranchManager = createServerFn({ method: "POST" })
         return { ok: false as const, error: "الموظف غير موجود أو غير مفعّل" };
       }
 
-      // ربط الموظف بالفرع ومنحه دور مدير الفرع وصلاحياته الأساسية
       const { error: staffErr } = await supabaseAdmin
         .from("staff")
         .update({ branch_id: data.branch_id, role: "branch_manager" })
