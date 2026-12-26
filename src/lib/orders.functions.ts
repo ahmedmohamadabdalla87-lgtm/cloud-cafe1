@@ -14,10 +14,10 @@ const createOrderSchema = z
     notes: z.string().trim().max(500).optional().default(""),
     table_number: z.string().trim().max(20).nullable().optional(),
     promo_code: z.string().trim().toUpperCase().nullable().optional(),
+    branch_id: z.string().uuid().nullable().optional(),
     items: z
       .array(z.object({ productId: z.string().uuid(), optionId: z.string().uuid().nullable().optional(), quantity: z.number().int().min(1).max(50), servingType: z.enum(["dine_in", "takeaway"]).optional() }))
       .min(1)
-      // Each of the existing 40 cart lines may become two serving lines.
       .max(80),
   });
 
@@ -31,7 +31,27 @@ export const createOrder = createServerFn({ method: "POST" })
     if (settingsError) return { ok: false as const, error: "تعذر التحقق من استقبال الطلبات، حاول لاحقاً" };
     if (!canAcceptOrders(settings?.orders_enabled)) return { ok: false as const, error: ORDERS_PAUSED_MESSAGE };
 
-    // حد أقصى للطلبات من نفس الرقم: 5 طلبات في 10 دقائق
+    // ربط الطلبات الجديدة بالفرع الرئيسي افتراضياً (ومجهز لاستقبال branch_id لاحقاً)
+    let resolvedBranchId: string | null = null;
+    if (data.branch_id) {
+      const { data: chosenBranch } = await supabaseAdmin
+        .from("branches")
+        .select("id")
+        .eq("id", data.branch_id)
+        .eq("is_active", true)
+        .maybeSingle();
+      if (!chosenBranch) return { ok: false as const, error: "الفرع المختار غير متاح حالياً" };
+      resolvedBranchId = chosenBranch.id;
+    } else {
+      const { data: mainBranch } = await supabaseAdmin
+        .from("branches")
+        .select("id")
+        .eq("is_main", true)
+        .eq("is_active", true)
+        .maybeSingle();
+      resolvedBranchId = mainBranch?.id ?? null;
+    }
+
     const since = new Date(Date.now() - 10 * 60_000).toISOString();
     const { count } = await supabaseAdmin
       .from("orders")
@@ -69,11 +89,9 @@ export const createOrder = createServerFn({ method: "POST" })
         lines.push({ product_id: p.id, product_name: p.name, unit_price: Number(p.price), quantity: it.quantity, option_id: null, option_name: null, serving_type: resolveServingType(data.order_type, it.servingType) });
       }
     }
-    
-    // المجموع الفرعي قبل الخصم
+
     const subtotal = lines.reduce((s, l) => s + l.unit_price * l.quantity, 0);
 
-    // التحقق من كود الخصم
     let discountAmount = 0;
     let verifiedPromoCode: string | null = null;
     let promoIdToIncrement: string | null = null;
@@ -89,11 +107,9 @@ export const createOrder = createServerFn({ method: "POST" })
       if (promoErr || !promoData) {
         return { ok: false as const, error: "كود الخصم غير صحيح أو غير مفعّل" };
       }
-
       if (promoData.expires_at && new Date(promoData.expires_at) < new Date()) {
         return { ok: false as const, error: "كود الخصم منتهي الصلاحية" };
       }
-
       if (promoData.max_uses && promoData.uses >= promoData.max_uses) {
         return { ok: false as const, error: "تم استنفاد الحد الأقصى لاستخدام كود الخصم" };
       }
@@ -115,12 +131,13 @@ export const createOrder = createServerFn({ method: "POST" })
         customer_name: data.customer_name,
         phone: data.phone,
         order_type: data.order_type,
-        table_number: data.table_number || null, // حفظ رقم الطاولة
+        table_number: data.table_number || null,
         notes: data.notes || null,
-        subtotal: subtotal,                      // حفظ المجموع الفرعي
-        promo_code: verifiedPromoCode,           // حفظ اسم الكود المطبق
-        discount: discountAmount,                // حفظ قيمة الخصم
-        total: finalTotal,                       // حفظ الإجمالي الصافي
+        subtotal,
+        promo_code: verifiedPromoCode,
+        discount: discountAmount,
+        total: finalTotal,
+        branch_id: resolvedBranchId,
       })
       .select("id,order_number,total,discount,table_number,access_token")
       .single();
@@ -141,7 +158,6 @@ export const createOrder = createServerFn({ method: "POST" })
       return { ok: false as const, error: "تعذر إنشاء الطلب" };
     }
 
-    // زيادة عداد الاستخدام للكوبون بعد اكتمال إنشاء الطلب
     if (promoIdToIncrement) {
       const { data: p } = await supabaseAdmin
         .from("promo_codes")
@@ -230,7 +246,6 @@ export const submitReceipt = createServerFn({ method: "POST" })
     if (!ALLOWED.includes(file.type)) return { ok: false as const, error: "نوع الملف غير مسموح. المسموح: JPG, PNG, PDF" };
     if (file.size > MAX) return { ok: false as const, error: "حجم الملف يتجاوز 5 ميجابايت" };
     const buf = new Uint8Array(await file.arrayBuffer());
-    // Magic-byte check
     const isJpg = buf[0] === 0xff && buf[1] === 0xd8;
     const isPng = buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
     const isPdf = buf[0] === 0x25 && buf[1] === 0x50 && buf[2] === 0x44 && buf[3] === 0x46;
