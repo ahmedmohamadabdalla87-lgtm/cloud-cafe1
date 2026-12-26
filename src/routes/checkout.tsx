@@ -8,10 +8,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { EmptyState, PageHero } from "@/components/site/ui";
 import { ServingQuantity } from "@/components/site/ServingQuantity";
 import { useCart } from "@/lib/cart";
 import { createOrder } from "@/lib/orders.functions";
+import { listPublicBranches } from "@/lib/branches.functions";
 import { DEFAULT_SETTINGS, formatPrice, ORDER_TYPE_LABELS, ORDER_TYPES_ALLOWED, settingsQuery, type OrderType } from "@/lib/site";
 import { cn } from "@/lib/utils";
 import { useOnline } from "@/hooks/use-online";
@@ -43,7 +45,21 @@ function Checkout() {
   const { data: s = DEFAULT_SETTINGS } = useQuery(settingsQuery);
   const ordersEnabled = canAcceptOrders(s.orders_enabled);
   const create = useServerFn(createOrder);
+  const getBranches = useServerFn(listPublicBranches);
   const navigate = useNavigate();
+
+  const { data: branches = [] } = useQuery({
+    queryKey: ["public", "branches"],
+    queryFn: () => getBranches(),
+  });
+  const [branchId, setBranchId] = useState<string>("");
+
+  useEffect(() => {
+    if (!branchId && branches.length > 0) {
+      const main = branches.find((b) => b.is_main) ?? branches[0];
+      if (main) setBranchId(main.id);
+    }
+  }, [branches, branchId]);
 
   const [type, setType] = useState<OrderType>("dine_in");
   const [serving, setServing] = useState<Record<string, number>>({});
@@ -114,6 +130,7 @@ function Checkout() {
           table_number: type === "dine_in" && tableNumber.trim() ? tableNumber.trim() : null,
           notes: v("notes"),
           promo_code: promo?.code ?? null,
+          branch_id: branchId || null,
           items: items.flatMap((i) => splitServingQuantities(type === "takeaway" ? "takeaway" : "dine_in", i.quantity, serving[i.key]).map((line) => ({
             productId: i.productId,
             optionId: i.optionId ?? null,
@@ -139,7 +156,6 @@ function Checkout() {
       }
 
       try { localStorage.setItem(`cld-token-${res.order_number}`, res.token); } catch {}
-      // حفظ بيانات الطلب الأخير محلياً لصفحة الدفع
       try {
         sessionStorage.setItem(
           "cloud-last-order",
@@ -184,6 +200,25 @@ function Checkout() {
           <form onSubmit={onSubmit} className="space-y-6">
             <div className="card-site p-6 space-y-4">
               <h2 className="font-display text-xl">بيانات الاستلام</h2>
+
+              {branches.length > 0 && (
+                <div>
+                  <Label>الفرع *</Label>
+                  <Select value={branchId} onValueChange={setBranchId}>
+                    <SelectTrigger className="mt-2">
+                      <SelectValue placeholder="اختر الفرع" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {branches.map((b) => (
+                        <SelectItem key={b.id} value={b.id}>
+                          {b.name}
+                          {b.address ? ` — ${b.address}` : ""}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
 
               <div>
                 <Label>نوع الطلب</Label>
