@@ -67,8 +67,27 @@ export function AdminOrders({ canDelete = false }: { canDelete?: boolean }) {
   }
 
   const [filter, setFilter] = useState<string>("all");
+  const [branchFilter, setBranchFilter] = useState<string>("all");
   const [q, setQ] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
+
+  const { data: branches = [] } = useQuery({
+    queryKey: ["admin", "branches-mini"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("branches")
+        .select("id, name, is_main")
+        .order("is_main", { ascending: false })
+        .order("created_at");
+      if (error) return [];
+      return data ?? [];
+    },
+  });
+
+  const branchName = (id?: string | null) => {
+    if (!id) return "طلب قديم (بلا فرع)";
+    return branches.find((b) => b.id === id)?.name ?? "فرع غير معروف";
+  };
 
   const { data = [], isLoading } = useQuery({
     queryKey: ["admin", "orders"],
@@ -150,6 +169,8 @@ export function AdminOrders({ canDelete = false }: { canDelete?: boolean }) {
   const list = data.filter(
     (o) =>
       (filter === "all" || o.status === filter) &&
+      (branchFilter === "all" ||
+        (branchFilter === "none" ? !o.branch_id : o.branch_id === branchFilter)) &&
       (!q ||
         o.order_number.includes(q.toUpperCase()) ||
         o.phone.includes(q) ||
@@ -178,6 +199,22 @@ export function AdminOrders({ canDelete = false }: { canDelete?: boolean }) {
             onChange={(e) => setQ(e.target.value)}
             className="w-64"
           />
+          {branches.length > 1 && (
+            <Select value={branchFilter} onValueChange={setBranchFilter}>
+              <SelectTrigger className="w-44">
+                <SelectValue placeholder="كل الفروع" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">كل الفروع</SelectItem>
+                {branches.map((b) => (
+                  <SelectItem key={b.id} value={b.id}>
+                    {b.name}
+                  </SelectItem>
+                ))}
+                <SelectItem value="none">طلبات قديمة (بلا فرع)</SelectItem>
+              </SelectContent>
+            </Select>
+          )}
           <Select value={filter} onValueChange={setFilter}>
             <SelectTrigger className="w-48">
               <SelectValue />
@@ -231,6 +268,7 @@ export function AdminOrders({ canDelete = false }: { canDelete?: boolean }) {
                   >
                     {PAYMENT_STATUS_LABELS[o.payment_status]}
                   </StatusBadge>
+                  <StatusBadge tone="info">{branchName(o.branch_id)}</StatusBadge>
                   <span className="font-bold text-coffee">{formatPrice(o.total)}</span>
                 </span>
               </button>
@@ -305,7 +343,6 @@ export function AdminOrders({ canDelete = false }: { canDelete?: boolean }) {
                       </Select>
                     </div>
 
-                    {/* زر طباعة الفاتورة الحرارية */}
                     <Button
                       type="button"
                       variant="outline"
@@ -317,7 +354,6 @@ export function AdminOrders({ canDelete = false }: { canDelete?: boolean }) {
                       طباعة الفاتورة
                     </Button>
 
-                    {/* زر إشعار العميل عبر واتساب */}
                     {o.phone && (
                       <a
                         href={whatsappLink(o.phone, buildWhatsAppMessage(o))}
