@@ -44,6 +44,9 @@ export const addStaff = createServerFn({ method: "POST" })
       if (targetBranchId && targetBranchId !== scope.branchId) {
         return { ok: false as const, error: "غير مصرح بإضافة موظف لفرع آخر" };
       }
+      if (data.role === "branch_manager" || data.permissions.includes("staff")) {
+        return { ok: false as const, error: "تعيين مدير فرع أو منح صلاحية إدارة الموظفين متاح للمالك فقط" };
+      }
       targetBranchId = scope.branchId;
     } else if (!targetBranchId) {
       const { data: mainBranch } = await supabaseAdmin
@@ -120,6 +123,13 @@ export const updateStaff = createServerFn({ method: "POST" })
       }
       if (data.branch_id && data.branch_id !== scope.branchId) {
         return { ok: false as const, error: "نقل الموظف لفرع آخر متاح للمالك فقط" };
+      }
+      if (
+        target.role === "branch_manager" ||
+        data.role === "branch_manager" ||
+        data.permissions.includes("staff")
+      ) {
+        return { ok: false as const, error: "إدارة أدوار مدراء الفروع وصلاحية الموظفين متاحة للمالك فقط" };
       }
     }
 
@@ -198,7 +208,7 @@ export const deleteStaff = createServerFn({ method: "POST" })
 
     const { data: s, error: staffError } = await supabaseAdmin
       .from("staff")
-      .select("email, branch_id")
+      .select("email, branch_id, role")
       .eq("user_id", data.user_id)
       .maybeSingle();
     const { data: targetAdmins, error: roleError } = await supabaseAdmin
@@ -209,6 +219,9 @@ export const deleteStaff = createServerFn({ method: "POST" })
     if (staffError || roleError) return { ok: false as const, error: "تعذر التحقق من حساب الموظف" };
     if (!scope.isOwner && (!scope.branchId || s?.branch_id !== scope.branchId)) {
       return { ok: false as const, error: "غير مصرح بحذف موظف من فرع آخر" };
+    }
+    if (!scope.isOwner && s?.role === "branch_manager") {
+      return { ok: false as const, error: "حذف مدير فرع متاح للمالك فقط" };
     }
     const targetError = staffTargetError("delete", context.userId, data.user_id, !!s, !!targetAdmins?.length);
     if (targetError) return { ok: false as const, error: targetError };
