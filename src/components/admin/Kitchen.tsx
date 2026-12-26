@@ -1,10 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { ChefHat, Loader2, Printer } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ORDER_TYPE_LABELS, type OrderStatus } from "@/lib/site";
 import { printOrder, type PrintOrder } from "@/lib/print";
 import { AdminCard } from "./shared";
@@ -12,12 +13,30 @@ import { servingLabel } from "@/lib/order-serving";
 
 export function AdminKitchen() {
   const qc = useQueryClient();
+  const [branchFilter, setBranchFilter] = useState<string>("all");
+
+  const { data: branches = [] } = useQuery({
+    queryKey: ["admin", "branches-mini"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("branches")
+        .select("id, name, is_main")
+        .order("is_main", { ascending: false })
+        .order("created_at");
+      if (error) return [];
+      return data ?? [];
+    },
+  });
+
+  const branchName = (id?: string | null) =>
+    id ? branches.find((b) => b.id === id)?.name ?? "فرع غير معروف" : "غير محدد";
+
   const { data = [], isLoading } = useQuery({
     queryKey: ["admin", "kitchen"],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("orders")
-        .select("id,order_number,customer_name,phone,order_type,table_number,notes,status,created_at,total,order_items(product_name,option_name,quantity,unit_price,serving_type)")
+        .select("id,order_number,customer_name,phone,order_type,table_number,notes,status,created_at,total,branch_id,order_items(product_name,option_name,quantity,unit_price,serving_type)")
         .eq("payment_status", "confirmed")
         .in("status", ["payment_confirmed", "preparing"])
         .order("created_at");
@@ -26,6 +45,11 @@ export function AdminKitchen() {
     },
     refetchInterval: 15_000,
   });
+
+  const visibleOrders = data.filter(
+    (o) => branchFilter === "all" || o.branch_id === branchFilter,
+  );
+
   const prods = useQuery({
     queryKey: ["admin", "kitchen-products"],
     queryFn: async () => (await supabase.from("products").select("id,name,is_available").eq("is_active", true).order("name")).data ?? [],
@@ -53,13 +77,30 @@ export function AdminKitchen() {
 
   return (
     <div className="space-y-6">
-      {isLoading ? <Loader2 className="mx-auto animate-spin text-sky" /> : data.length === 0 ? (
+      {branches.length > 1 && (
+        <div className="flex justify-end">
+          <Select value={branchFilter} onValueChange={setBranchFilter}>
+            <SelectTrigger className="w-48">
+              <SelectValue placeholder="كل الفروع" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">كل الفروع</SelectItem>
+              {branches.map((b) => (
+                <SelectItem key={b.id} value={b.id}>
+                  {b.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
+      {isLoading ? <Loader2 className="mx-auto animate-spin text-sky" /> : visibleOrders.length === 0 ? (
         <div className="rounded-3xl border border-dashed border-border bg-card p-10 text-center text-muted-foreground">
           <ChefHat className="mx-auto mb-3 h-10 w-10" /> لا توجد طلبات مدفوعة بانتظار التحضير.
         </div>
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {data.map((o) => (
+          {visibleOrders.map((o) => (
             <div key={o.id} className={`space-y-4 rounded-3xl border-2 bg-card p-5 shadow-soft ${o.status === "preparing" ? "border-coffee" : "border-sky"}`}>
               <div className="flex items-start justify-between gap-2">
                 <span dir="ltr" className="font-latin text-3xl font-bold text-deep">{o.order_number}</span>
@@ -67,6 +108,9 @@ export function AdminKitchen() {
                   {ORDER_TYPE_LABELS[o.order_type]}{o.table_number ? ` · طاولة ${o.table_number}` : ""}
                 </span>
               </div>
+              <p className="text-xs font-semibold text-muted-foreground">
+                الفرع: {branchName(o.branch_id)}
+              </p>
               <ul className="space-y-2 text-lg">
                 {o.order_items.map((it, i) => (
                   <li key={i}><b className="text-coffee">{it.quantity}×</b> {it.product_name}{it.option_name && <b> ({it.option_name})</b>} <span className="text-sm font-bold text-coffee">· {servingLabel(it.serving_type, o.order_type)}</span></li>
