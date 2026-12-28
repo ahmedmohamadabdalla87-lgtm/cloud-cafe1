@@ -1,6 +1,8 @@
 import { Link } from "@tanstack/react-router";
-import { Globe, Heart, Menu, Moon, ShoppingBag, Sun, X } from "lucide-react";
+import { Globe, Heart, MapPin, Menu, Moon, ShoppingBag, Sun, X } from "lucide-react";
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
+import { useBranch } from "@/lib/branch";
 import { useCart } from "@/lib/cart";
 import { useFavorites } from "@/lib/favorites";
 import { useLanguage } from "@/lib/language";
@@ -20,9 +22,10 @@ export const NAV = [
 ] as const;
 
 export function SiteHeader() {
-  const { count } = useCart();
+  const { count, clear } = useCart();
   const { count: favCount } = useFavorites();
   const { lang, toggleLang } = useLanguage();
+  const { branches, branchId, setBranchId } = useBranch();
   const [open, setOpen] = useState(false);
   const [isDark, setIsDark] = useState(false);
 
@@ -41,6 +44,24 @@ export function SiteHeader() {
     localStorage.setItem("cloud-theme", next ? "dark" : "light");
   }
 
+  function handleBranchChange(nextId: string) {
+    if (!nextId || nextId === branchId) return;
+    if (count > 0) {
+      const ok = window.confirm(
+        lang === "ar"
+          ? "تغيير الفرع سيقوم بتفريغ السلة الحالية لأن لكل فرع منيو وأسعاراً مستقلة. هل تريد المتابعة؟"
+          : "Changing the branch will clear your current cart because each branch has its own menu and prices. Continue?",
+      );
+      if (!ok) return;
+      clear();
+    }
+    setBranchId(nextId);
+    const chosen = branches.find((b) => b.id === nextId);
+    if (chosen) {
+      toast.success(lang === "ar" ? `تم التبديل إلى ${chosen.name}` : `Switched to ${chosen.name}`);
+    }
+  }
+
   const navLinks: { to: string; label: string }[] = [
     { to: "/", label: lang === "ar" ? "الرئيسية" : "Home" },
     { to: "/about", label: lang === "ar" ? "عن كلاود" : "About" },
@@ -54,17 +75,35 @@ export function SiteHeader() {
 
   return (
     <header className="sticky top-0 z-40 border-b border-border/60 bg-background/85 backdrop-blur-xl">
+      {branches.length > 0 && (
+        <div className="border-b border-border/50 bg-secondary/40">
+          <div className="container-site flex h-9 items-center justify-between gap-2 text-xs">
+            <span className="flex items-center gap-1.5 font-semibold text-foreground/80">
+              <MapPin className="h-3.5 w-3.5 text-sky shrink-0" />
+              <span>{lang === "ar" ? "الفرع:" : "Branch:"}</span>
+            </span>
+            <select
+              value={branchId ?? ""}
+              onChange={(e) => handleBranchChange(e.target.value)}
+              aria-label={lang === "ar" ? "اختر الفرع" : "Select branch"}
+              className="h-7 rounded-full border border-border bg-card px-3 text-xs font-bold text-foreground outline-none focus:ring-2 focus:ring-sky/40 cursor-pointer"
+            >
+              {branches.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                  {b.orders_enabled ? "" : lang === "ar" ? " (الطلبات متوقفة)" : " (Paused)"}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      )}
+
       <div className="container-site flex h-14 sm:h-15 items-center justify-between gap-1.5 sm:gap-2 py-2">
-        {/* الشعار في مكانه الأصلي */}
-        <Link
-          to="/"
-          className="shrink-0"
-          onClick={() => setOpen(false)}
-        >
+        <Link to="/" className="shrink-0" onClick={() => setOpen(false)}>
           <Logo />
         </Link>
 
-        {/* روابط التنقل في الشاشات الكبيرة */}
         <nav className="hidden min-w-0 items-center gap-0.5 xl:gap-1 lg:flex" aria-label="التنقل الرئيسي">
           {navLinks.map((n) => (
             <Link
@@ -79,9 +118,7 @@ export function SiteHeader() {
           ))}
         </nav>
 
-        {/* أدوات التحكم السريعة */}
         <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-          {/* زر تبديل اللغة (يظهر فقط في الشاشات فوق الموبايل، وداخل القائمة للموبايل) */}
           <button
             onClick={toggleLang}
             title={lang === "ar" ? "Switch to English" : "التحويل إلى العربية"}
@@ -92,7 +129,6 @@ export function SiteHeader() {
             <span>{lang === "ar" ? "EN" : "عربي"}</span>
           </button>
 
-          {/* زر الوضع الليلي/النهاري */}
           <button
             onClick={toggleTheme}
             aria-label={isDark ? "التحويل للوضع النهاري" : "التحويل للوضع الليلي"}
@@ -101,7 +137,6 @@ export function SiteHeader() {
             {isDark ? <Sun className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-amber-400" /> : <Moon className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-deep" />}
           </button>
 
-          {/* زر المفضلة */}
           <Link
             to="/favorites"
             aria-label={lang === "ar" ? `المفضلة (${favCount})` : `Favorites (${favCount})`}
@@ -115,7 +150,6 @@ export function SiteHeader() {
             )}
           </Link>
 
-          {/* زر السلة */}
           <Link
             to="/cart"
             aria-label={lang === "ar" ? `السلة (${count})` : `Cart (${count})`}
@@ -129,12 +163,10 @@ export function SiteHeader() {
             )}
           </Link>
 
-          {/* زر اطلب الآن المصغر */}
           <Button asChild size="sm" className="hidden sm:inline-flex h-9 rounded-full px-3.5 text-xs">
             <Link to="/menu">{lang === "ar" ? "اطلب الآن" : "Order Now"}</Link>
           </Button>
 
-          {/* زر القائمة للموبايل */}
           <button
             className="grid h-8.5 w-8.5 sm:h-9 sm:w-9 place-items-center rounded-full border border-border bg-card lg:hidden"
             onClick={() => setOpen((v) => !v)}
@@ -146,11 +178,9 @@ export function SiteHeader() {
         </div>
       </div>
 
-      {/* قائمة الجوال المنسدلة */}
       {open && (
         <nav className="border-t border-border bg-background lg:hidden animate-rise" aria-label="قائمة الجوال">
           <div className="container-site grid gap-1 py-3">
-            {/* خيار تبديل اللغة مدمج بأناقة داخل قائمة الجوال */}
             <button
               onClick={() => {
                 toggleLang();
