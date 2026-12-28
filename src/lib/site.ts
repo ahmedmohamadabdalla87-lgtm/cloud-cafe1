@@ -8,6 +8,7 @@ export type Product = Database["public"]["Tables"]["products"]["Row"];
 export type BankAccount = Database["public"]["Tables"]["bank_accounts"]["Row"];
 export type GalleryItem = Database["public"]["Tables"]["gallery"]["Row"];
 export type Review = Database["public"]["Tables"]["reviews"]["Row"];
+export type ProductOption = Database["public"]["Tables"]["product_options"]["Row"];
 export type OrderStatus = Database["public"]["Enums"]["order_status"];
 export type PaymentStatus = Database["public"]["Enums"]["payment_status"];
 export type OrderType = Database["public"]["Enums"]["order_type"];
@@ -39,7 +40,6 @@ export const DEFAULT_SETTINGS: Settings = {
   updated_at: "",
 };
 
-// دوال مساعدة للتخزين المحلي الآمن مع دعم SSR
 function getLocalCache<T>(key: string, fallback: T): T {
   if (typeof window === "undefined") return fallback;
   try {
@@ -77,123 +77,142 @@ export const settingsQuery = queryOptions({
   refetchOnReconnect: "always",
 });
 
-export const categoriesQuery = queryOptions({
-  queryKey: ["categories"],
-  queryFn: async () => {
-    try {
-      const { data, error } = await supabase
-        .from("categories")
-        .select("*")
-        .eq("is_active", true)
-        .order("sort_order");
-      if (error) throw error;
-      const res = data ?? [];
-      setLocalCache("categories", res);
-      return res;
-    } catch {
-      return getLocalCache<Category[]>("categories", []);
-    }
-  },
-  staleTime: 60_000,
-});
+export function branchCategoriesQuery(branchId: string | null) {
+  return queryOptions({
+    queryKey: ["categories", branchId ?? "default"],
+    queryFn: async () => {
+      try {
+        let q = (supabase.from("categories") as any).select("*").eq("is_active", true).order("sort_order");
+        if (branchId) q = q.eq("branch_id", branchId);
+        const { data, error } = await q;
+        if (error) throw error;
+        const res = (data ?? []) as Category[];
+        setLocalCache(`categories_${branchId ?? "default"}`, res);
+        return res;
+      } catch {
+        return getLocalCache<Category[]>(`categories_${branchId ?? "default"}`, []);
+      }
+    },
+    staleTime: 60_000,
+  });
+}
 
-export const productsQuery = queryOptions({
-  queryKey: ["products"],
-  queryFn: async () => {
-    try {
-      const { data, error } = await supabase
-        .from("products")
-        .select("*")
-        .eq("is_active", true)
-        .order("sort_order")
-        .order("created_at");
-      if (error) throw error;
-      const res = data ?? [];
-      setLocalCache("products", res);
-      return res;
-    } catch {
-      return getLocalCache<Product[]>("products", []);
-    }
-  },
-  staleTime: 60_000,
-});
+export function branchProductsQuery(branchId: string | null) {
+  return queryOptions({
+    queryKey: ["products", branchId ?? "default"],
+    queryFn: async () => {
+      try {
+        let q = (supabase.from("products") as any)
+          .select("*")
+          .eq("is_active", true)
+          .order("sort_order")
+          .order("created_at");
+        if (branchId) q = q.eq("branch_id", branchId);
+        const { data, error } = await q;
+        if (error) throw error;
+        const res = (data ?? []) as Product[];
+        setLocalCache(`products_${branchId ?? "default"}`, res);
+        return res;
+      } catch {
+        return getLocalCache<Product[]>(`products_${branchId ?? "default"}`, []);
+      }
+    },
+    staleTime: 60_000,
+  });
+}
 
-export type ProductOption = Database["public"]["Tables"]["product_options"]["Row"];
-export const optionsQuery = queryOptions({
-  queryKey: ["product_options"],
-  queryFn: async () => {
-    try {
-      const { data, error } = await supabase
-        .from("product_options")
-        .select("*")
-        .eq("is_active", true)
-        .order("sort_order")
-        .order("price");
-      if (error) throw error;
-      const res = data ?? [];
-      setLocalCache("product_options", res);
-      return res;
-    } catch {
-      return getLocalCache<ProductOption[]>("product_options", []);
-    }
-  },
-  staleTime: 60_000,
-});
+export function branchOptionsQuery(branchId: string | null) {
+  return queryOptions({
+    queryKey: ["product_options", branchId ?? "default"],
+    queryFn: async () => {
+      try {
+        let q = (supabase.from("product_options") as any)
+          .select("*")
+          .eq("is_active", true)
+          .order("sort_order")
+          .order("price");
+        if (branchId) q = q.eq("branch_id", branchId);
+        const { data, error } = await q;
+        if (error) throw error;
+        const res = (data ?? []) as ProductOption[];
+        setLocalCache(`product_options_${branchId ?? "default"}`, res);
+        return res;
+      } catch {
+        return getLocalCache<ProductOption[]>(`product_options_${branchId ?? "default"}`, []);
+      }
+    },
+    staleTime: 60_000,
+  });
+}
+
+export function branchBanksQuery(branchId: string | null) {
+  return queryOptions({
+    queryKey: ["banks", "active", branchId ?? "default"],
+    queryFn: async () => {
+      try {
+        let q = (supabase.from("bank_accounts") as any).select("*").eq("is_active", true).order("sort_order");
+        if (branchId) q = q.eq("branch_id", branchId);
+        const { data, error } = await q;
+        if (error) throw error;
+        const res = (data ?? []) as BankAccount[];
+        setLocalCache(`banks_${branchId ?? "default"}`, res);
+        return res;
+      } catch {
+        return getLocalCache<BankAccount[]>(`banks_${branchId ?? "default"}`, []);
+      }
+    },
+  });
+}
+
+export function branchGalleryQuery(branchId: string | null) {
+  return queryOptions({
+    queryKey: ["gallery", branchId ?? "default"],
+    queryFn: async () => {
+      try {
+        let q = (supabase.from("gallery") as any).select("*").order("sort_order");
+        if (branchId) q = q.eq("branch_id", branchId);
+        const { data, error } = await q;
+        if (error) throw error;
+        const res = (data ?? []) as GalleryItem[];
+        setLocalCache(`gallery_${branchId ?? "default"}`, res);
+        return res;
+      } catch {
+        return getLocalCache<GalleryItem[]>(`gallery_${branchId ?? "default"}`, []);
+      }
+    },
+  });
+}
+
+export function branchReviewsQuery(branchId: string | null) {
+  return queryOptions({
+    queryKey: ["reviews", "visible", branchId ?? "default"],
+    queryFn: async () => {
+      try {
+        let q = (supabase.from("reviews") as any)
+          .select("*")
+          .eq("is_visible", true)
+          .order("created_at", { ascending: false });
+        if (branchId) q = q.eq("branch_id", branchId);
+        const { data, error } = await q;
+        if (error) throw error;
+        const res = (data ?? []) as Review[];
+        setLocalCache(`reviews_${branchId ?? "default"}`, res);
+        return res;
+      } catch {
+        return getLocalCache<Review[]>(`reviews_${branchId ?? "default"}`, []);
+      }
+    },
+  });
+}
+
+export const categoriesQuery = branchCategoriesQuery(null);
+export const productsQuery = branchProductsQuery(null);
+export const optionsQuery = branchOptionsQuery(null);
+export const banksQuery = branchBanksQuery(null);
+export const galleryQuery = branchGalleryQuery(null);
+export const reviewsQuery = branchReviewsQuery(null);
 
 export const ORDER_TYPES_ALLOWED: OrderType[] = ["dine_in", "takeaway"];
-
-export const banksQuery = queryOptions({
-  queryKey: ["banks", "active"],
-  queryFn: async () => {
-    try {
-      const { data, error } = await supabase
-        .from("bank_accounts")
-        .select("*")
-        .eq("is_active", true)
-        .order("sort_order");
-      if (error) throw error;
-      const res = data ?? [];
-      setLocalCache("banks", res);
-      return res;
-    } catch {
-      return getLocalCache<BankAccount[]>("banks", []);
-    }
-  },
-});
-
-export const galleryQuery = queryOptions({
-  queryKey: ["gallery"],
-  queryFn: async () => {
-    try {
-      const { data, error } = await supabase.from("gallery").select("*").order("sort_order");
-      if (error) throw error;
-      const res = data ?? [];
-      setLocalCache("gallery", res);
-      return res;
-    } catch {
-      return getLocalCache<GalleryItem[]>("gallery", []);
-    }
-  },
-});
-
-export const reviewsQuery = queryOptions({
-  queryKey: ["reviews", "visible"],
-  queryFn: async () => {
-    try {
-      const { data, error } = await supabase
-        .from("reviews")
-        .select("*")
-        .eq("is_visible", true)
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      const res = data ?? [];
-      setLocalCache("reviews", res);
-      return res;
-    } catch {
-      return getLocalCache<Review[]>("reviews", []);
-    }
-  },
-});
 
 export function formatPrice(n: number | string, currency = "SDG") {
   const v = typeof n === "string" ? Number(n) : n;
