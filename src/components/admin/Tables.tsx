@@ -10,15 +10,19 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { AdminCard, F } from "./shared";
 import { ConfirmDelete } from "./ConfirmDelete";
+import { BranchPicker, useAdminBranch } from "./BranchPicker";
 
 type T = { id: string; number: string; label: string | null; is_active: boolean };
 
-const linkFor = (n: string) => `${window.location.origin}/menu?table=${encodeURIComponent(n)}`;
+const linkFor = (n: string, branchCode?: string) =>
+  `${window.location.origin}/menu?table=${encodeURIComponent(n)}${branchCode ? `&branch=${encodeURIComponent(branchCode)}` : ""}`;
 
 const QR_SIZE = 640;
 
-function QR({ t }: { t: T }) {
+function QR({ t, branchCode }: { t: T; branchCode?: string }) {
   const [src, setSrc] = useState("");
+  const url = linkFor(t.number, branchCode);
+
   useEffect(() => {
     let alive = true;
     (async () => {
@@ -28,7 +32,7 @@ function QR({ t }: { t: T }) {
       const qr = document.createElement("canvas");
       qr.width = QR_SIZE;
       qr.height = QR_SIZE;
-      await QRCode.toCanvas(qr, linkFor(t.number), {
+      await QRCode.toCanvas(qr, url, {
         width: QR_SIZE, margin: 2, errorCorrectionLevel: "H",
         color: { dark: "#0b2a4a", light: "#ffffff" },
       });
@@ -44,7 +48,6 @@ function QR({ t }: { t: T }) {
       ctx.restore();
       const size = box - pad * 2;
       if (logo.width) ctx.drawImage(logo, (QR_SIZE - size) / 2, (QR_SIZE - size) / 2, size, size);
-      // full branded card: QR + café name underneath
       const TEXT_H = 190;
       const card = document.createElement("canvas");
       card.width = QR_SIZE;
@@ -63,7 +66,7 @@ function QR({ t }: { t: T }) {
       if (alive) setSrc(card.toDataURL("image/png"));
     })();
     return () => { alive = false; };
-  }, [t.number, t.label]);
+  }, [t.number, t.label, url]);
   const name = t.label || `طاولة ${t.number}`;
 
   function print() {
@@ -79,9 +82,9 @@ function QR({ t }: { t: T }) {
     <div className="flex flex-col items-center gap-3 rounded-2xl border border-border bg-background p-4">
       {src && <img src={src} alt={`QR ${name}`} className="w-40 rounded-xl" />}
       <p className="font-bold text-deep">{name}</p>
-      <p className="w-full truncate text-center text-xs text-muted-foreground" dir="ltr">{linkFor(t.number)}</p>
+      <p className="w-full truncate text-center text-xs text-muted-foreground" dir="ltr">{url}</p>
       <div className="flex flex-wrap justify-center gap-2">
-        <Button size="sm" variant="outline" onClick={() => { navigator.clipboard.writeText(linkFor(t.number)); toast.success("تم نسخ الرابط"); }}><Copy className="h-4 w-4" /> نسخ</Button>
+        <Button size="sm" variant="outline" onClick={() => { navigator.clipboard.writeText(url); toast.success("تم نسخ الرابط"); }}><Copy className="h-4 w-4" /> نسخ</Button>
         <Button size="sm" variant="outline" asChild><a href={src} download={`table-${t.number}.png`}><Download className="h-4 w-4" /> تنزيل</a></Button>
         <Button size="sm" variant="outline" onClick={print}><Printer className="h-4 w-4" /> طباعة</Button>
       </div>
@@ -91,10 +94,18 @@ function QR({ t }: { t: T }) {
 
 export function AdminTables() {
   const qc = useQueryClient();
+  const [branchId, setBranchId] = useState("");
+  const { branches } = useAdminBranch(branchId, setBranchId);
+  const currentBranch = branches.find((b) => b.id === branchId);
+
   const { data = [] } = useQuery({
-    queryKey: ["cafe_tables"],
+    queryKey: ["cafe_tables", branchId],
+    enabled: !!branchId,
     queryFn: async () => {
-      const { data, error } = await supabase.from("cafe_tables").select("*");
+      const { data, error } = await supabase
+        .from("cafe_tables")
+        .select("*")
+        .eq("branch_id", branchId);
       if (error) throw error;
       return (data as T[]).sort((a, b) => a.number.localeCompare(b.number, "ar", { numeric: true }));
     },
@@ -105,27 +116,35 @@ export function AdminTables() {
 
   async function add(e: React.FormEvent) {
     e.preventDefault();
-    if (!num.trim()) return toast.error("أدخل رقم الطاولة");
-    const { error } = await supabase.from("cafe_tables").insert({ number: num.trim(), label: label.trim() || null });
+    if (!branchId || !num.trim()) return toast.error("أدخل رقم الطاولة");
+    const { error } = await supabase.from("cafe_tables").insert({
+      number: num.trim(),
+      label: label.trim() || null,
+      branch_id: branchId,
+    });
     if (error) return toast.error(error.code === "23505" ? "رقم الطاولة موجود مسبقاً" : "تعذّر الإضافة");
-    setNum(""); setLabel(""); refresh(); toast.success("تمت إضافة الطاولة");
+    setNum("");
+    setLabel("");
+    refresh();
+    toast.success("تمت إضافة الطاولة");
   }
 
   return (
     <div className="space-y-6">
       <AdminCard title="إضافة طاولة">
+        <BranchPicker value={branchId} onChange={setBranchId} />
         <form onSubmit={add} className="grid gap-3 sm:grid-cols-[1fr_2fr_auto] sm:items-end">
           <F label="رقم الطاولة *"><Input value={num} onChange={(e) => setNum(e.target.value)} placeholder="5" /></F>
           <F label="الاسم (اختياري)"><Input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="التراس الخارجي" /></F>
-          <Button type="submit"><Plus className="h-4 w-4" /> إضافة</Button>
+          <Button type="submit" disabled={!branchId}><Plus className="h-4 w-4" /> إضافة</Button>
         </form>
       </AdminCard>
       <AdminCard title={`الطاولات (${data.length})`}>
-        {data.length === 0 ? <p className="text-sm text-muted-foreground">لا توجد طاولات بعد.</p> : (
+        {data.length === 0 ? <p className="text-sm text-muted-foreground">لا توجد طاولات لهذا الفرع بعد.</p> : (
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {data.map((t) => (
               <div key={t.id} className="space-y-2">
-                <QR t={t} />
+                <QR t={t} branchCode={currentBranch?.code} />
                 <div className="flex items-center justify-between px-2">
                   <label className="flex items-center gap-2 text-sm">
                     <Switch checked={t.is_active} onCheckedChange={async (v) => { await supabase.from("cafe_tables").update({ is_active: v }).eq("id", t.id); refresh(); }} />
