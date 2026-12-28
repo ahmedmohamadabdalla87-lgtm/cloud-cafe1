@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
-import { Building2, Loader2, MapPin, Pencil, Phone, Plus, Clock, Check, X } from "lucide-react";
+import { Building2, Loader2, MapPin, Pencil, Phone, Plus, Clock, Check, X, Copy } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,8 @@ import {
   createBranch,
   updateBranch,
   toggleBranchActive,
+  toggleBranchOrders,
+  copyMenuFromMain,
   assignBranchManager,
 } from "@/lib/branches.functions";
 import { AdminCard, F } from "./shared";
@@ -29,6 +31,7 @@ interface BranchRow {
   manager_user_id: string | null;
   is_main: boolean;
   is_active: boolean;
+  orders_enabled?: boolean;
 }
 
 export function AdminBranches() {
@@ -37,6 +40,8 @@ export function AdminBranches() {
   const addBranch = useServerFn(createBranch);
   const saveBranch = useServerFn(updateBranch);
   const setActive = useServerFn(toggleBranchActive);
+  const setOrders = useServerFn(toggleBranchOrders);
+  const copyMenu = useServerFn(copyMenuFromMain);
   const setManager = useServerFn(assignBranchManager);
 
   const [newForm, setNewForm] = useState({
@@ -46,6 +51,7 @@ export function AdminBranches() {
     phone: "",
     whatsapp: "",
     opening_hours: "",
+    copy_menu: true,
   });
   const [creating, setCreating] = useState(false);
 
@@ -58,6 +64,7 @@ export function AdminBranches() {
     opening_hours: "",
   });
   const [savingId, setSavingId] = useState<string | null>(null);
+  const [copyingId, setCopyingId] = useState<string | null>(null);
 
   const { data, isLoading } = useQuery({
     queryKey: ["admin", "branches"],
@@ -91,13 +98,27 @@ export function AdminBranches() {
     try {
       const res = await addBranch({ data: newForm });
       if (!res.ok) return toast.error(res.error);
-      toast.success("تم إضافة الفرع بنجاح");
-      setNewForm({ name: "", code: "", address: "", phone: "", whatsapp: "", opening_hours: "" });
+      toast.success(newForm.copy_menu ? "تم إضافة الفرع ونسخ المنيو من الفرع الرئيسي" : "تم إضافة الفرع بنجاح");
+      setNewForm({ name: "", code: "", address: "", phone: "", whatsapp: "", opening_hours: "", copy_menu: true });
       qc.invalidateQueries({ queryKey: ["admin", "branches"] });
+      qc.invalidateQueries({ queryKey: ["public", "branches"] });
     } catch {
       toast.error("تعذر إنشاء الفرع");
     } finally {
       setCreating(false);
+    }
+  }
+
+  async function handleCopyMenu(branchId: string) {
+    setCopyingId(branchId);
+    try {
+      const res = await copyMenu({ data: { branch_id: branchId } });
+      if (!res.ok) return toast.error(res.error);
+      toast.success(`تم نسخ المنيو بنجاح (${res.result?.categories ?? 0} تصنيف، ${res.result?.products ?? 0} منتج)`);
+    } catch {
+      toast.error("تعذر نسخ المنيو");
+    } finally {
+      setCopyingId(null);
     }
   }
 
@@ -120,6 +141,7 @@ export function AdminBranches() {
       toast.success("تم حفظ بيانات الفرع");
       setEditingId(null);
       qc.invalidateQueries({ queryKey: ["admin", "branches"] });
+      qc.invalidateQueries({ queryKey: ["public", "branches"] });
     } catch {
       toast.error("تعذر حفظ التعديلات");
     } finally {
@@ -133,8 +155,21 @@ export function AdminBranches() {
       if (!res.ok) return toast.error(res.error);
       toast.success(next ? "تم تفعيل الفرع" : "تم إيقاف الفرع");
       qc.invalidateQueries({ queryKey: ["admin", "branches"] });
+      qc.invalidateQueries({ queryKey: ["public", "branches"] });
     } catch {
       toast.error("تعذر تغيير حالة الفرع");
+    }
+  }
+
+  async function handleToggleOrders(b: BranchRow, next: boolean) {
+    try {
+      const res = await setOrders({ data: { id: b.id, orders_enabled: next } });
+      if (!res.ok) return toast.error(res.error);
+      toast.success(next ? `تم فتح استقبال الطلبات لفرع ${b.name}` : `تم إيقاف استقبال الطلبات لفرع ${b.name}`);
+      qc.invalidateQueries({ queryKey: ["admin", "branches"] });
+      qc.invalidateQueries({ queryKey: ["public", "branches"] });
+    } catch {
+      toast.error("تعذر تغيير حالة الطلبات");
     }
   }
 
@@ -206,6 +241,13 @@ export function AdminBranches() {
                 />
               </F>
             </div>
+            <label className="flex items-center gap-3 text-sm font-medium cursor-pointer select-none">
+              <Switch
+                checked={newForm.copy_menu}
+                onCheckedChange={(v) => setNewForm((f) => ({ ...f, copy_menu: v }))}
+              />
+              <span>نسخ المنيو (التصنيفات والمنتجات والأسعار) من الفرع الرئيسي تلقائياً</span>
+            </label>
             <Button type="submit" disabled={creating} className="gap-2">
               {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
               إضافة الفرع
@@ -226,6 +268,7 @@ export function AdminBranches() {
             {branches.map((b) => {
               const isEditing = editingId === b.id;
               const canEdit = isOwner || isBranchManager;
+              const ordersOn = b.orders_enabled !== false;
               return (
                 <div key={b.id} className="rounded-2xl border border-border bg-card p-4 space-y-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">
@@ -242,6 +285,9 @@ export function AdminBranches() {
                           {b.is_main && <Badge className="text-xs">الفرع الرئيسي</Badge>}
                           <Badge variant={b.is_active ? "secondary" : "destructive"} className="text-xs">
                             {b.is_active ? "مفعّل" : "موقوف"}
+                          </Badge>
+                          <Badge variant={ordersOn ? "outline" : "destructive"} className="text-xs">
+                            {ordersOn ? "يستقبل الطلبات" : "الطلبات متوقفة"}
                           </Badge>
                         </div>
                         <div className="mt-2 space-y-1 text-xs text-muted-foreground">
@@ -265,14 +311,29 @@ export function AdminBranches() {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-3">
+                      {canEdit && (
+                        <label className="flex items-center gap-2 text-xs cursor-pointer select-none">
+                          استقبال الطلبات
+                          <Switch checked={ordersOn} onCheckedChange={(v) => handleToggleOrders(b, v)} />
+                        </label>
+                      )}
                       {isOwner && !b.is_main && (
                         <label className="flex items-center gap-2 text-xs cursor-pointer select-none">
                           مفعّل
-                          <Switch
-                            checked={b.is_active}
-                            onCheckedChange={(v) => handleToggle(b, v)}
-                          />
+                          <Switch checked={b.is_active} onCheckedChange={(v) => handleToggle(b, v)} />
                         </label>
+                      )}
+                      {isOwner && !b.is_main && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={copyingId === b.id}
+                          onClick={() => handleCopyMenu(b.id)}
+                          className="gap-1.5"
+                        >
+                          {copyingId === b.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Copy className="h-3.5 w-3.5" />}
+                          نسخ المنيو
+                        </Button>
                       )}
                       {canEdit && !isEditing && (
                         <Button variant="outline" size="sm" onClick={() => startEdit(b)} className="gap-1.5">
@@ -308,45 +369,23 @@ export function AdminBranches() {
                     <div className="pt-3 border-t border-border/50 space-y-3">
                       <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
                         <F label="اسم الفرع">
-                          <Input
-                            value={editForm.name}
-                            onChange={(e) => setEditForm((f) => ({ ...f, name: e.target.value }))}
-                          />
+                          <Input value={editForm.name} onChange={(e) => setEditForm((f) => ({ ...f, name: e.target.value }))} />
                         </F>
                         <F label="رقم الهاتف">
-                          <Input
-                            dir="ltr"
-                            value={editForm.phone}
-                            onChange={(e) => setEditForm((f) => ({ ...f, phone: e.target.value }))}
-                          />
+                          <Input dir="ltr" value={editForm.phone} onChange={(e) => setEditForm((f) => ({ ...f, phone: e.target.value }))} />
                         </F>
                         <F label="رقم واتساب">
-                          <Input
-                            dir="ltr"
-                            value={editForm.whatsapp}
-                            onChange={(e) => setEditForm((f) => ({ ...f, whatsapp: e.target.value }))}
-                          />
+                          <Input dir="ltr" value={editForm.whatsapp} onChange={(e) => setEditForm((f) => ({ ...f, whatsapp: e.target.value }))} />
                         </F>
                         <F label="ساعات العمل">
-                          <Input
-                            value={editForm.opening_hours}
-                            onChange={(e) => setEditForm((f) => ({ ...f, opening_hours: e.target.value }))}
-                          />
+                          <Input value={editForm.opening_hours} onChange={(e) => setEditForm((f) => ({ ...f, opening_hours: e.target.value }))} />
                         </F>
                         <F label="العنوان">
-                          <Input
-                            value={editForm.address}
-                            onChange={(e) => setEditForm((f) => ({ ...f, address: e.target.value }))}
-                          />
+                          <Input value={editForm.address} onChange={(e) => setEditForm((f) => ({ ...f, address: e.target.value }))} />
                         </F>
                       </div>
                       <div className="flex gap-2">
-                        <Button
-                          size="sm"
-                          onClick={() => handleSaveEdit(b.id)}
-                          disabled={savingId === b.id}
-                          className="gap-1.5"
-                        >
+                        <Button size="sm" onClick={() => handleSaveEdit(b.id)} disabled={savingId === b.id} className="gap-1.5">
                           {savingId === b.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
                           حفظ
                         </Button>
