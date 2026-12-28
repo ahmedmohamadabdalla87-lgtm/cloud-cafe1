@@ -15,6 +15,7 @@ import appCss from "../styles.css?url";
 import fontCss from "../fonts.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { LanguageProvider, useLanguage } from "@/lib/language";
+import { BranchProvider } from "@/lib/branch";
 import { CartProvider } from "@/lib/cart";
 import { FavoritesProvider } from "@/lib/favorites";
 import { SiteHeader } from "@/components/site/SiteHeader";
@@ -22,7 +23,7 @@ import { SiteFooter } from "@/components/site/SiteFooter";
 import { Toaster } from "@/components/ui/sonner";
 import { OfflineBanner } from "@/components/OfflineBanner";
 import { InstallPrompt } from "@/components/InstallPrompt";
-import { categoriesQuery, optionsQuery, productsQuery, settingsQuery } from "@/lib/site";
+import { settingsQuery } from "@/lib/site";
 import { supabase } from "@/integrations/supabase/client";
 
 function NotFoundComponent() {
@@ -127,7 +128,6 @@ function MainLayout() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const isAdmin = pathname.startsWith("/admin") || pathname === "/reset-password";
 
-  // تحميل مسبق للمسارات الأساسية لكي تعمل حتى عند انقطاع الإنترنت
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
@@ -174,11 +174,7 @@ function PrefetchInitialData() {
   const { queryClient } = Route.useRouteContext();
 
   useEffect(() => {
-    // جلب وحفظ بيانات القائمة والإعدادات في الخلفية محلياً
     queryClient.prefetchQuery(settingsQuery);
-    queryClient.prefetchQuery(categoriesQuery);
-    queryClient.prefetchQuery(productsQuery);
-    queryClient.prefetchQuery(optionsQuery);
   }, [queryClient]);
 
   return null;
@@ -187,7 +183,6 @@ function PrefetchInitialData() {
 function RecoveryRedirect() {
   const router = useRouter();
   useEffect(() => {
-    // Preserve old email links that used the Site URL rather than a return path.
     const hash = new URLSearchParams(window.location.hash.slice(1));
     if (hash.get("type") === "recovery" && window.location.pathname !== "/reset-password") {
       window.location.replace(`${window.location.origin}/reset-password${window.location.hash}`);
@@ -213,13 +208,15 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <LanguageProvider>
-        <CartProvider>
-          <FavoritesProvider>
-            <RecoveryRedirect />
-            <PrefetchInitialData />
-            <MainLayout />
-          </FavoritesProvider>
-        </CartProvider>
+        <BranchProvider>
+          <CartProvider>
+            <FavoritesProvider>
+              <RecoveryRedirect />
+              <PrefetchInitialData />
+              <MainLayout />
+            </FavoritesProvider>
+          </CartProvider>
+        </BranchProvider>
       </LanguageProvider>
     </QueryClientProvider>
   );
