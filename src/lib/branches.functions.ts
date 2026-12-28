@@ -32,7 +32,7 @@ export const listPublicBranches = createServerFn({ method: "GET" }).handler(asyn
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const { data, error } = await supabaseAdmin
     .from("branches")
-    .select("id, name, address, opening_hours, is_main")
+    .select("id, name, code, address, phone, whatsapp, opening_hours, is_main, orders_enabled")
     .eq("is_active", true)
     .order("is_main", { ascending: false })
     .order("created_at", { ascending: true });
@@ -75,6 +75,7 @@ export const createBranch = createServerFn({ method: "POST" })
           .trim()
           .toUpperCase()
           .regex(/^[A-Z0-9_-]{2,20}$/, "الرمز يجب أن يكون حروفاً إنجليزية أو أرقاماً (2-20)"),
+        copy_menu: z.boolean().default(false),
       })
       .parse(d),
   )
@@ -94,6 +95,7 @@ export const createBranch = createServerFn({ method: "POST" })
         opening_hours: data.opening_hours,
         is_main: false,
         is_active: true,
+        orders_enabled: true,
       })
       .select("*")
       .single();
@@ -103,16 +105,43 @@ export const createBranch = createServerFn({ method: "POST" })
       return { ok: false as const, error: "تعذر إنشاء الفرع" };
     }
 
+    await supabaseAdmin.from("branch_settings").insert({ branch_id: created.id }).select("branch_id").maybeSingle();
+
+    let copyResult: any = null;
+    if (data.copy_menu) {
+      const { data: res } = await supabaseAdmin.rpc("copy_menu_from_main_branch", {
+        _target_branch_id: created.id,
+      });
+      copyResult = res;
+    }
+
     await supabaseAdmin.from("activity_log").insert({
       actor_id: context.userId,
       actor_email: (context.claims as any)?.email ?? null,
-      action: "إضافة فرع جديد",
+      action: data.copy_menu ? "إضافة فرع جديد مع نسخ المنيو" : "إضافة فرع جديد",
       entity: "branches",
       entity_id: created.id,
-      details: { name: created.name, code: created.code },
+      branch_id: created.id,
+      details: { name: created.name, code: created.code, copy_menu: data.copy_menu, copied: copyResult },
     });
 
-    return { ok: true as const, branch: created };
+    return { ok: true as const, branch: created, copied: copyResult };
+  });
+
+export const copyMenuFromMain = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ branch_id: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const access = await getAccess(context);
+    if (!access.isOwner) return { ok: false as const, error: "نسخ المنيو متاح للمالك فقط" };
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: res, error } = await supabaseAdmin.rpc("copy_menu_from_main_branch", {
+      _target_branch_id: data.branch_id,
+    });
+    if (error) return { ok: false as const, error: error.message || "تعذر نسخ المنيو" };
+    if (!res?.ok) return { ok: false as const, error: res?.error || "تعذر نسخ المنيو" };
+    return { ok: true as const, result: res };
   });
 
 export const updateBranch = createServerFn({ method: "POST" })
@@ -151,9 +180,29 @@ export const updateBranch = createServerFn({ method: "POST" })
       action: "تعديل بيانات فرع",
       entity: "branches",
       entity_id: data.id,
+      branch_id: data.id,
       details: { name: data.name },
     });
 
+    return { ok: true as const };
+  });
+
+export const toggleBranchOrders = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ id: z.string().uuid(), orders_enabled: z.boolean() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const access = await getAccess(context);
+    if (!access.isOwner && access.branchId !== data.id) {
+      return { ok: false as const, error: "غير مصرح بتغيير حالة طلبات هذا الفرع" };
+    }
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error } = await supabaseAdmin
+      .from("branches")
+      .update({ orders_enabled: data.orders_enabled, updated_at: new Date().toISOString() })
+      .eq("id", data.id);
+
+    if (error) return { ok: false as const, error: "تعذر تحديث حالة استقبال الطلبات" };
     return { ok: true as const };
   });
 
@@ -191,6 +240,7 @@ export const toggleBranchActive = createServerFn({ method: "POST" })
       action: data.is_active ? "تفعيل فرع" : "إيقاف فرع",
       entity: "branches",
       entity_id: data.id,
+      branch_id: data.id,
       details: { name: branch.name, is_active: data.is_active },
     });
 
@@ -230,7 +280,7 @@ export const assignBranchManager = createServerFn({ method: "POST" })
         .eq("user_id", data.manager_user_id);
       if (staffErr) return { ok: false as const, error: "تعذر تحديث بيانات المدير" };
 
-      const managerPerms = ["orders", "kitchen", "payments", "staff"];
+      const managerPerms = ["orders", "kitchen", "payments", "staff", "products", "discounts", "banks", "content", "settings", "logs"];
       await supabaseAdmin.from("staff_permissions").delete().eq("user_id", data.manager_user_id);
       await supabaseAdmin
         .from("staff_permissions")
@@ -250,6 +300,7 @@ export const assignBranchManager = createServerFn({ method: "POST" })
       action: "تعيين مدير فرع",
       entity: "branches",
       entity_id: data.branch_id,
+      branch_id: data.branch_id,
       details: { branch: branch.name, manager_user_id: data.manager_user_id },
     });
 
