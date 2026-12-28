@@ -1,23 +1,22 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Loader2, WifiOff } from "lucide-react";
+import { Loader2, MapPin, WifiOff } from "lucide-react";
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { EmptyState, PageHero } from "@/components/site/ui";
 import { ServingQuantity } from "@/components/site/ServingQuantity";
+import { useBranch } from "@/lib/branch";
 import { useCart } from "@/lib/cart";
 import { createOrder } from "@/lib/orders.functions";
-import { listPublicBranches } from "@/lib/branches.functions";
 import { DEFAULT_SETTINGS, formatPrice, ORDER_TYPE_LABELS, ORDER_TYPES_ALLOWED, settingsQuery, type OrderType } from "@/lib/site";
 import { cn } from "@/lib/utils";
 import { useOnline } from "@/hooks/use-online";
-import { canAcceptOrders, ORDERS_PAUSED_MESSAGE } from "@/lib/order-availability";
+import { ORDERS_PAUSED_MESSAGE } from "@/lib/order-availability";
 import { splitServingQuantities } from "@/lib/order-serving";
 
 export const Route = createFileRoute("/checkout")({
@@ -41,33 +40,20 @@ export const Route = createFileRoute("/checkout")({
 function Checkout() {
   const isOnline = useOnline();
   const { table: urlTable } = Route.useSearch();
+  const { branch, branchId } = useBranch();
   const { items, subtotal, discount, total, promo, clear } = useCart();
   const { data: s = DEFAULT_SETTINGS } = useQuery(settingsQuery);
-  const ordersEnabled = canAcceptOrders(s.orders_enabled);
+  const ordersEnabled = branch ? branch.orders_enabled : s.orders_enabled !== false;
   const create = useServerFn(createOrder);
-  const getBranches = useServerFn(listPublicBranches);
   const navigate = useNavigate();
-
-  const { data: branches = [] } = useQuery({
-    queryKey: ["public", "branches"],
-    queryFn: () => getBranches(),
-  });
-  const [branchId, setBranchId] = useState<string>("");
-
-  useEffect(() => {
-    if (!branchId && branches.length > 0) {
-      const main = branches.find((b) => b.is_main) ?? branches[0];
-      if (main) setBranchId(main.id);
-    }
-  }, [branches, branchId]);
 
   const [type, setType] = useState<OrderType>("dine_in");
   const [serving, setServing] = useState<Record<string, number>>({});
   const [tableNumber, setTableNumber] = useState(urlTable || "");
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<{ name?: string; phone?: string }>({});
-
   const [tableLocked, setTableLocked] = useState(false);
+
   useEffect(() => {
     const t = urlTable || sessionStorage.getItem("cc_table");
     if (t) {
@@ -130,13 +116,15 @@ function Checkout() {
           table_number: type === "dine_in" && tableNumber.trim() ? tableNumber.trim() : null,
           notes: v("notes"),
           promo_code: promo?.code ?? null,
-          branch_id: branchId || null,
-          items: items.flatMap((i) => splitServingQuantities(type === "takeaway" ? "takeaway" : "dine_in", i.quantity, serving[i.key]).map((line) => ({
-            productId: i.productId,
-            optionId: i.optionId ?? null,
-            quantity: line.quantity,
-            servingType: line.servingType,
-          }))),
+          branch_id: branchId,
+          items: items.flatMap((i) =>
+            splitServingQuantities(type === "takeaway" ? "takeaway" : "dine_in", i.quantity, serving[i.key]).map((line) => ({
+              productId: i.productId,
+              optionId: i.optionId ?? null,
+              quantity: line.quantity,
+              servingType: line.servingType,
+            })),
+          ),
         },
       });
 
@@ -159,21 +147,13 @@ function Checkout() {
       try {
         sessionStorage.setItem(
           "cloud-last-order",
-          JSON.stringify({
-            n: res.order_number,
-            p: v("phone"),
-            name: v("name"),
-            t: res.total,
-          })
+          JSON.stringify({ n: res.order_number, p: v("phone"), name: v("name"), t: res.total }),
         );
       } catch {}
 
       clear();
       toast.success("تم إرسال الطلب بنجاح");
-      navigate({
-        to: "/payment",
-        search: { order: res.order_number },
-      });
+      navigate({ to: "/payment", search: { order: res.order_number } });
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "تعذر إرسال الطلب");
     } finally {
@@ -185,6 +165,13 @@ function Checkout() {
     <>
       <PageHero title="إتمام الطلب" eyebrow="الخطوة الأخيرة لتأكيد طلبك" />
       <section className="container-site py-8">
+        {branch && (
+          <div className="mb-6 flex items-center gap-2 rounded-xl border border-border bg-card px-4 py-3 text-sm">
+            <MapPin className="h-4 w-4 text-sky shrink-0" />
+            <span>الطلب مُرسل إلى: <strong className="text-deep">{branch.name}</strong></span>
+            {branch.address && <span className="text-xs text-muted-foreground">— {branch.address}</span>}
+          </div>
+        )}
         {!ordersEnabled && (
           <p role="status" className="mb-6 rounded-xl border border-warning/40 bg-warning/10 p-4 text-sm font-semibold text-foreground">
             {ORDERS_PAUSED_MESSAGE}
@@ -201,25 +188,6 @@ function Checkout() {
             <div className="card-site p-6 space-y-4">
               <h2 className="font-display text-xl">بيانات الاستلام</h2>
 
-              {branches.length > 0 && (
-                <div>
-                  <Label>الفرع *</Label>
-                  <Select value={branchId} onValueChange={setBranchId}>
-                    <SelectTrigger className="mt-2">
-                      <SelectValue placeholder="اختر الفرع" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {branches.map((b) => (
-                        <SelectItem key={b.id} value={b.id}>
-                          {b.name}
-                          {b.address ? ` — ${b.address}` : ""}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              )}
-
               <div>
                 <Label>نوع الطلب</Label>
                 <div className="mt-2 grid grid-cols-2 gap-3">
@@ -231,7 +199,7 @@ function Checkout() {
                       onClick={() => setType(t)}
                       className={cn(
                         "rounded-xl border p-3 text-sm font-medium transition",
-                        type === t ? "border-primary bg-primary/10 text-primary font-bold" : "border-border hover:bg-muted"
+                        type === t ? "border-primary bg-primary/10 text-primary font-bold" : "border-border hover:bg-muted",
                       )}
                     >
                       {ORDER_TYPE_LABELS[t]}
@@ -277,7 +245,7 @@ function Checkout() {
             </div>
 
             <Button type="submit" size="lg" className="w-full text-base" disabled={busy || !isOnline || !ordersEnabled}>
-              {!ordersEnabled ? "استقبال الطلبات متوقف حالياً" : !isOnline ? (
+              {!ordersEnabled ? "استقبال الطلبات متوقف لهذا الفرع" : !isOnline ? (
                 <>
                   <WifiOff className="ml-2 h-4 w-4" />
                   يلزم الاتصال بالإنترنت لتأكيد الطلب
@@ -303,9 +271,12 @@ function Checkout() {
                     {i.optionName && <p className="text-xs text-muted-foreground">{i.optionName}</p>}
                     <p className="text-xs text-muted-foreground">الكمية: {i.quantity}</p>
                     {type === "dine_in" ? (
-                      <ServingQuantity name={i.name} quantity={i.quantity}
+                      <ServingQuantity
+                        name={i.name}
+                        quantity={i.quantity}
                         {...(serving[i.key] === undefined ? {} : { dineInQuantity: serving[i.key] })}
-                        onChange={(quantity) => setServing((prev) => ({ ...prev, [i.key]: quantity }))} />
+                        onChange={(quantity) => setServing((prev) => ({ ...prev, [i.key]: quantity }))}
+                      />
                     ) : <p className="mt-1 font-semibold text-coffee">سفري</p>}
                   </div>
                   <p className="shrink-0 font-semibold">{formatPrice(i.price * i.quantity, s.currency)}</p>
