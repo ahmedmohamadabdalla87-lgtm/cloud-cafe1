@@ -13,12 +13,18 @@ import { ImagePlaceholder } from "@/components/site/ui";
 import { formatPrice, type Category, type Product } from "@/lib/site";
 import { AdminCard, F, uploadMedia } from "./shared";
 import { ConfirmDelete } from "./ConfirmDelete";
+import { BranchPicker } from "./BranchPicker";
 
-function useAdminCategories() {
+function useAdminCategories(branchId: string) {
   return useQuery({
-    queryKey: ["admin", "categories"],
+    queryKey: ["admin", "categories", branchId],
+    enabled: !!branchId,
     queryFn: async () => {
-      const { data, error } = await supabase.from("categories").select("*").order("sort_order");
+      const { data, error } = await supabase
+        .from("categories")
+        .select("*")
+        .eq("branch_id", branchId)
+        .order("sort_order");
       if (error) throw error;
       return data;
     },
@@ -27,11 +33,18 @@ function useAdminCategories() {
 
 export function AdminProducts() {
   const qc = useQueryClient();
-  const cats = useAdminCategories();
+  const [branchId, setBranchId] = useState("");
+  const cats = useAdminCategories(branchId);
   const { data = [], isLoading } = useQuery({
-    queryKey: ["admin", "products"],
+    queryKey: ["admin", "products", branchId],
+    enabled: !!branchId,
     queryFn: async () => {
-      const { data, error } = await supabase.from("products").select("*").order("sort_order").order("created_at");
+      const { data, error } = await supabase
+        .from("products")
+        .select("*")
+        .eq("branch_id", branchId)
+        .order("sort_order")
+        .order("created_at");
       if (error) throw error;
       return data;
     },
@@ -39,9 +52,14 @@ export function AdminProducts() {
   const [editing, setEditing] = useState<Partial<Product> | null>(null);
   const [q, setQ] = useState("");
   const opts = useQuery({
-    queryKey: ["admin", "options"],
+    queryKey: ["admin", "options", branchId],
+    enabled: !!branchId,
     queryFn: async () => {
-      const { data, error } = await supabase.from("product_options").select("*").order("sort_order");
+      const { data, error } = await supabase
+        .from("product_options")
+        .select("*")
+        .eq("branch_id", branchId)
+        .order("sort_order");
       if (error) throw error;
       return data;
     },
@@ -49,7 +67,11 @@ export function AdminProducts() {
   const needle = q.trim().toLowerCase();
   const shown = needle ? data.filter((p) => `${p.name} ${p.description}`.toLowerCase().includes(needle)) : data;
 
-  const refresh = () => { qc.invalidateQueries({ queryKey: ["admin"] }); qc.invalidateQueries({ queryKey: ["products"] }); qc.invalidateQueries({ queryKey: ["options"] }); };
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ["admin"] });
+    qc.invalidateQueries({ queryKey: ["products"] });
+    qc.invalidateQueries({ queryKey: ["options"] });
+  };
 
   async function toggle(p: Product, field: "is_active" | "is_popular" | "is_available", v: boolean) {
     const { error } = await supabase.from("products").update({ [field]: v } as { is_active?: boolean }).eq("id", p.id);
@@ -64,10 +86,20 @@ export function AdminProducts() {
   }
 
   return (
-    <AdminCard title={`المنتجات (${data.length})`} action={<Button onClick={() => setEditing({ is_active: true, is_available: true, is_popular: false })}><Plus /> إضافة منتج</Button>}>
+    <AdminCard
+      title={`المنتجات (${data.length})`}
+      action={
+        <Button disabled={!branchId} onClick={() => setEditing({ is_active: true, is_available: true, is_popular: false })}>
+          <Plus /> إضافة منتج
+        </Button>
+      }
+    >
+      <BranchPicker value={branchId} onChange={(id) => { setBranchId(id); setEditing(null); }} />
       <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ابحث عن منتج..." className="mb-4 h-11" />
-      {isLoading ? <Loader2 className="mx-auto animate-spin text-sky" /> : data.length === 0 ? (
-        <p className="py-10 text-center text-muted-foreground">لم تتم إضافة منتجات بعد. أضف أول منتج بالاسم والسعر الحقيقيين.</p>
+      {!branchId || isLoading ? (
+        <Loader2 className="mx-auto animate-spin text-sky" />
+      ) : data.length === 0 ? (
+        <p className="py-10 text-center text-muted-foreground">لم تتم إضافة منتجات لهذا الفرع بعد. أضف أول منتج بالاسم والسعر الحقيقيين.</p>
       ) : shown.length === 0 ? (
         <p className="py-10 text-center text-muted-foreground">لا توجد منتجات مطابقة لبحثك</p>
       ) : (
@@ -75,31 +107,60 @@ export function AdminProducts() {
           {shown.map((p) => {
             const po = (opts.data ?? []).filter((o) => o.product_id === p.id);
             return (
-            <div key={p.id} className="grid gap-3 rounded-2xl border border-border p-3 md:grid-cols-[64px_1fr_auto] md:items-center">
-              {p.image_url ? <img src={p.image_url} alt="" className="h-16 w-16 rounded-xl object-cover" /> : <ImagePlaceholder label="" className="h-16 w-16" />}
-              <div className="min-w-0">
-                <p className="font-semibold text-deep">{p.name} <span className="text-sm font-normal text-coffee">· {po.length ? po.map((o) => `${o.name} ${formatPrice(o.price)}`).join(" / ") : formatPrice(p.price)}</span></p>
-                <p className="text-xs text-muted-foreground">{cats.data?.find((c) => c.id === p.category_id)?.name ?? "بدون تصنيف"}</p>
+              <div key={p.id} className="grid gap-3 rounded-2xl border border-border p-3 md:grid-cols-[64px_1fr_auto] md:items-center">
+                {p.image_url ? <img src={p.image_url} alt="" className="h-16 w-16 rounded-xl object-cover" /> : <ImagePlaceholder label="" className="h-16 w-16" />}
+                <div className="min-w-0">
+                  <p className="font-semibold text-deep">
+                    {p.name}{" "}
+                    <span className="text-sm font-normal text-coffee">
+                      · {po.length ? po.map((o) => `${o.name} ${formatPrice(o.price)}`).join(" / ") : formatPrice(p.price)}
+                    </span>
+                  </p>
+                  <p className="text-xs text-muted-foreground">{cats.data?.find((c) => c.id === p.category_id)?.name ?? "بدون تصنيف"}</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-4 text-xs">
+                  <label className="flex items-center gap-1.5"><Switch checked={p.is_active} onCheckedChange={(v) => toggle(p, "is_active", v)} /> ظاهر</label>
+                  <label className="flex items-center gap-1.5"><Switch checked={p.is_available} onCheckedChange={(v) => toggle(p, "is_available", v)} /> متوفر</label>
+                  <label className="flex items-center gap-1.5"><Switch checked={p.is_popular} onCheckedChange={(v) => toggle(p, "is_popular", v)} /> مميز</label>
+                  <Button size="icon" variant="ghost" onClick={() => setEditing(p)} aria-label="تعديل"><Pencil /></Button>
+                  <ConfirmDelete onConfirm={() => del(p.id)} />
+                </div>
               </div>
-              <div className="flex flex-wrap items-center gap-4 text-xs">
-                <label className="flex items-center gap-1.5"><Switch checked={p.is_active} onCheckedChange={(v) => toggle(p, "is_active", v)} /> ظاهر</label>
-                <label className="flex items-center gap-1.5"><Switch checked={p.is_available} onCheckedChange={(v) => toggle(p, "is_available", v)} /> متوفر</label>
-                <label className="flex items-center gap-1.5"><Switch checked={p.is_popular} onCheckedChange={(v) => toggle(p, "is_popular", v)} /> مميز</label>
-                <Button size="icon" variant="ghost" onClick={() => setEditing(p)} aria-label="تعديل"><Pencil /></Button>
-                <ConfirmDelete onConfirm={() => del(p.id)} />
-              </div>
-            </div>
-          );})}
+            );
+          })}
         </div>
       )}
-      {editing && <ProductDialog initial={editing} initialOptions={(opts.data ?? []).filter((o) => o.product_id === editing.id).map((o) => ({ id: o.id, name: o.name, price: String(o.price) }))} categories={cats.data ?? []} onClose={() => setEditing(null)} onSaved={refresh} />}
+      {editing && branchId && (
+        <ProductDialog
+          branchId={branchId}
+          initial={editing}
+          initialOptions={(opts.data ?? []).filter((o) => o.product_id === editing.id).map((o) => ({ id: o.id, name: o.name, price: String(o.price) }))}
+          categories={cats.data ?? []}
+          onClose={() => setEditing(null)}
+          onSaved={refresh}
+        />
+      )}
     </AdminCard>
   );
 }
 
 type OptRow = { id?: string; name: string; price: string };
 
-function ProductDialog({ initial, initialOptions, categories, onClose, onSaved }: { initial: Partial<Product>; initialOptions: OptRow[]; categories: Category[]; onClose: () => void; onSaved: () => void }) {
+function ProductDialog({
+  branchId,
+  initial,
+  initialOptions,
+  categories,
+  onClose,
+  onSaved,
+}: {
+  branchId: string;
+  initial: Partial<Product>;
+  initialOptions: OptRow[];
+  categories: Category[];
+  onClose: () => void;
+  onSaved: () => void;
+}) {
   const [p, setP] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [hasSizes, setHasSizes] = useState(initialOptions.length > 0);
@@ -108,9 +169,15 @@ function ProductDialog({ initial, initialOptions, categories, onClose, onSaved }
   async function onImage(file?: File) {
     if (!file) return;
     setBusy(true);
-    try { setP((x) => ({ ...x, image_url: null })); const url = await uploadMedia(file, "products"); setP((x) => ({ ...x, image_url: url })); }
-    catch (e) { toast.error(e instanceof Error ? e.message : "تعذر رفع الصورة"); }
-    finally { setBusy(false); }
+    try {
+      setP((x) => ({ ...x, image_url: null }));
+      const url = await uploadMedia(file, "products");
+      setP((x) => ({ ...x, image_url: url }));
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "تعذر رفع الصورة");
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function save() {
@@ -121,17 +188,28 @@ function ProductDialog({ initial, initialOptions, categories, onClose, onSaved }
       if (clean.length === 0 || clean.some((o) => !o.name || o.price === "" || !Number.isFinite(o.n) || o.n < 0))
         return toast.error("أدخل اسم وسعر صحيح لكل حجم");
       price = Math.min(...clean.map((o) => o.n));
-    } else if (!Number.isFinite(price) || price < 0 || String(p.price ?? "") === "") return toast.error("السعر غير صحيح");
+    } else if (!Number.isFinite(price) || price < 0 || String(p.price ?? "") === "") {
+      return toast.error("السعر غير صحيح");
+    }
     setBusy(true);
-    const row = {
-      name: p.name.trim(), description: p.description?.trim() ?? "", price, category_id: p.category_id ?? null,
-      image_url: p.image_url ?? null, is_active: p.is_active ?? true, is_available: p.is_available ?? true,
-      is_popular: p.is_popular ?? false, sort_order: Number(p.sort_order ?? 0),
+    const baseRow = {
+      name: p.name.trim(),
+      description: p.description?.trim() ?? "",
+      price,
+      category_id: p.category_id ?? null,
+      image_url: p.image_url ?? null,
+      is_active: p.is_active ?? true,
+      is_available: p.is_available ?? true,
+      is_popular: p.is_popular ?? false,
+      sort_order: Number(p.sort_order ?? 0),
     };
     const res = p.id
-      ? await supabase.from("products").update(row).eq("id", p.id).select("id").single()
-      : await supabase.from("products").insert(row).select("id").single();
-    if (res.error || !res.data) { setBusy(false); return toast.error("تعذر الحفظ"); }
+      ? await supabase.from("products").update(baseRow).eq("id", p.id).select("id").single()
+      : await supabase.from("products").insert({ ...baseRow, branch_id: branchId }).select("id").single();
+    if (res.error || !res.data) {
+      setBusy(false);
+      return toast.error("تعذر الحفظ");
+    }
     const pid = res.data.id;
     const keep = hasSizes ? clean.filter((o) => o.id).map((o) => o.id!) : [];
     const removed = initialOptions.filter((o) => o.id && !keep.includes(o.id)).map((o) => o.id!);
@@ -139,8 +217,13 @@ function ProductDialog({ initial, initialOptions, categories, onClose, onSaved }
     if (hasSizes) {
       for (const [i, o] of clean.entries()) {
         const r = { product_id: pid, name: o.name, price: o.n, sort_order: i };
-        const { error } = o.id ? await supabase.from("product_options").update(r).eq("id", o.id) : await supabase.from("product_options").insert(r);
-        if (error) { setBusy(false); return toast.error("تعذر حفظ الأحجام"); }
+        const { error } = o.id
+          ? await supabase.from("product_options").update(r).eq("id", o.id)
+          : await supabase.from("product_options").insert({ ...r, branch_id: branchId });
+        if (error) {
+          setBusy(false);
+          return toast.error("تعذر حفظ الأحجام");
+        }
       }
     }
     setBusy(false);
@@ -205,16 +288,28 @@ function ProductDialog({ initial, initialOptions, categories, onClose, onSaved }
 
 export function AdminCategories() {
   const qc = useQueryClient();
-  const { data = [], isLoading } = useAdminCategories();
+  const [branchId, setBranchId] = useState("");
+  const { data = [], isLoading } = useAdminCategories(branchId);
   const [name, setName] = useState("");
   const [nameEn, setNameEn] = useState("");
-  const refresh = () => { qc.invalidateQueries({ queryKey: ["admin"] }); qc.invalidateQueries({ queryKey: ["categories"] }); };
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ["admin"] });
+    qc.invalidateQueries({ queryKey: ["categories"] });
+  };
 
   async function add() {
-    if (!name.trim()) return;
-    const { error } = await supabase.from("categories").insert({ name: name.trim(), name_en: nameEn.trim() || null, sort_order: data.length + 1 });
+    if (!branchId || !name.trim()) return;
+    const { error } = await supabase.from("categories").insert({
+      name: name.trim(),
+      name_en: nameEn.trim() || null,
+      sort_order: data.length + 1,
+      branch_id: branchId,
+    });
     if (error) return toast.error("تعذر الإضافة");
-    setName(""); setNameEn(""); toast.success("تمت إضافة التصنيف"); refresh();
+    setName("");
+    setNameEn("");
+    toast.success("تمت إضافة التصنيف");
+    refresh();
   }
   async function update(c: Category, patch: Partial<Category>) {
     const { error } = await supabase.from("categories").update(patch).eq("id", c.id);
@@ -239,12 +334,17 @@ export function AdminCategories() {
 
   return (
     <AdminCard title="التصنيفات">
+      <BranchPicker value={branchId} onChange={setBranchId} />
       <div className="mb-5 flex flex-wrap gap-2">
         <Input placeholder="الاسم بالعربية" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} />
         <Input placeholder="الاسم بالإنجليزية (اختياري)" value={nameEn} onChange={(e) => setNameEn(e.target.value)} maxLength={60} className="font-latin" dir="ltr" />
-        <Button onClick={add}><Plus /> إضافة</Button>
+        <Button disabled={!branchId} onClick={add}><Plus /> إضافة</Button>
       </div>
-      {isLoading ? <Loader2 className="mx-auto animate-spin text-sky" /> : (
+      {!branchId || isLoading ? (
+        <Loader2 className="mx-auto animate-spin text-sky" />
+      ) : data.length === 0 ? (
+        <p className="py-8 text-center text-muted-foreground">لا توجد تصنيفات لهذا الفرع بعد.</p>
+      ) : (
         <div className="space-y-2">
           {data.map((c) => (
             <div key={c.id} className="flex flex-wrap items-center gap-3 rounded-2xl border border-border p-3">
