@@ -9,8 +9,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { EmptyState, PageHero, SectionTitle } from "@/components/site/ui";
+import { useBranch } from "@/lib/branch";
 import { submitReceipt } from "@/lib/orders.functions";
-import { banksQuery, DEFAULT_SETTINGS, formatPrice, settingsQuery } from "@/lib/site";
+import { branchBanksQuery, DEFAULT_SETTINGS, formatPrice, settingsQuery } from "@/lib/site";
 import { cn } from "@/lib/utils";
 import { normalizeTransactionReference, validTransactionReference } from "@/lib/receipt-identity";
 
@@ -34,14 +35,19 @@ const TYPES = ["image/jpeg", "image/png", "application/pdf"];
 
 function PaymentPage() {
   const { order } = Route.useSearch();
+  const { branch, branchId } = useBranch();
   const { data: s = DEFAULT_SETTINGS } = useQuery(settingsQuery);
-  const banks = useQuery(banksQuery);
+  const banks = useQuery(branchBanksQuery(branchId));
   const send = useServerFn(submitReceipt);
   const [bankId, setBankId] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [prefill, setPrefill] = useState<{ n?: string; p?: string; name?: string; t?: number }>({});
+
+  useEffect(() => {
+    setBankId("");
+  }, [branchId]);
 
   useEffect(() => {
     try {
@@ -65,7 +71,8 @@ function PaymentPage() {
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
-    if (!validTransactionReference(normalizeTransactionReference(String(fd.get("transaction_reference") ?? "")))) return toast.error("يرجى إدخال رقم العملية كما يظهر في إشعار التحويل");
+    if (!validTransactionReference(normalizeTransactionReference(String(fd.get("transaction_reference") ?? ""))))
+      return toast.error("يرجى إدخال رقم العملية كما يظهر في إشعار التحويل");
     if (!bankId) return toast.error("يرجى اختيار طريقة الدفع");
     if (!file) return toast.error("يرجى اختيار ملف الإيصال");
     if (!TYPES.includes(file.type)) return toast.error("نوع الملف غير مسموح. المسموح: JPG, PNG, PDF");
@@ -93,7 +100,7 @@ function PaymentPage() {
 
   return (
     <>
-      <PageHero eyebrow="الدفع الآمن" title="الدفع ورفع الإيصال">
+      <PageHero eyebrow={branch?.name ?? "الدفع الآمن"} title="الدفع ورفع الإيصال">
         {orderNumber ? (
           <>رقم طلبك: <strong dir="ltr" className="font-latin text-deep">{orderNumber}</strong>{prefill.t ? <> — المبلغ: <strong className="text-coffee">{formatPrice(prefill.t, s.currency)}</strong></> : null}</>
         ) : (
@@ -106,8 +113,8 @@ function PaymentPage() {
         {banks.isLoading ? (
           <div className="flex justify-center py-10"><Loader2 className="animate-spin text-sky" /></div>
         ) : (banks.data ?? []).length === 0 ? (
-          <EmptyState title="لم تتم إضافة حسابات الدفع بعد" icon={<Landmark className="h-6 w-6" />}>
-            يرجى التواصل مع الكافيه على <span dir="ltr">{s.phone}</span> لمعرفة طريقة الدفع.
+          <EmptyState title="لم تتم إضافة حسابات الدفع لهذا الفرع بعد" icon={<Landmark className="h-6 w-6" />}>
+            يرجى التواصل مع الفرع على <span dir="ltr">{branch?.phone || s.phone}</span> لمعرفة طريقة الدفع.
           </EmptyState>
         ) : (
           <div className="grid gap-5 md:grid-cols-2">
@@ -159,7 +166,7 @@ function PaymentPage() {
           {done ? (
             <div className="rounded-3xl border border-success/30 bg-success/10 p-10 text-center animate-rise">
               <CheckCircle2 className="mx-auto h-12 w-12 text-success" />
-              <p className="mt-4 text-lg font-semibold text-deep">تم استلام الإيصال، وسيتم مراجعته من إدارة الكافيه.</p>
+              <p className="mt-4 text-lg font-semibold text-deep">تم استلام الإيصال، وسيتم مراجعته من إدارة الفرع.</p>
               <Button asChild className="mt-6"><Link to="/track">تتبع حالة الطلب</Link></Button>
             </div>
           ) : (
