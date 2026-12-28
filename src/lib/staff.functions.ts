@@ -1,3 +1,4 @@
+
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { staffTargetError, inviteCodeMatches } from "./staff-security";
@@ -298,32 +299,54 @@ export const autoCleanup = createServerFn({ method: "POST" })
     return { removed: ids.length };
   });
 
-export const getStaffInviteCode = createServerFn({ method: "GET" })
+export const getStaffInviteCode = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }) => {
+  .inputValidator((d: unknown) =>
+    z.object({
+      branch_id: z.string().uuid().optional(),
+    }).optional().parse(d),
+  )
+  .handler(async ({ data, context }) => {
     await must(context, "staff");
+    const scope = await getActorScope(context);
+    const targetBranchId = scope.isOwner ? data?.branch_id : scope.branchId;
+    if (!targetBranchId) return { ok: true as const, code: "", branch_id: null as string | null };
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data, error } = await supabaseAdmin.from("staff_invitation_settings").select("code").eq("id", 1).maybeSingle();
+    const { data: row, error } = await supabaseAdmin
+      .from("branch_invite_codes")
+      .select("code, branch_id")
+      .eq("branch_id", targetBranchId)
+      .maybeSingle();
     if (error) throw new Error("تعذر تحميل رمز الانضمام");
-    return { ok: true as const, code: data?.code ?? "" };
+    return { ok: true as const, code: row?.code ?? "", branch_id: targetBranchId };
   });
 
 export const updateStaffInviteCode = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) =>
     z.object({
+      branch_id: z.string().uuid(),
       code: z.string().trim().min(3, "الكود يجب أن يتكون من 3 أحرف على الأقل").max(30),
     }).parse(d),
   )
   .handler(async ({ data, context }) => {
     await must(context, "staff");
     const scope = await getActorScope(context);
-    if (!scope.isOwner) return { ok: false as const, error: "تغيير رمز الانضمام متاح للمالك فقط" };
+    if (!scope.isOwner && scope.branchId !== data.branch_id) {
+      return { ok: false as const, error: "لا يمكنك تعديل رمز فرع آخر" };
+    }
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const cleanCode = data.code.trim().toUpperCase();
-    const { error } = await supabaseAdmin.from("staff_invitation_settings").upsert({ id: 1, code: cleanCode });
-    if (error) return { ok: false as const, error: "تعذر حفظ الكود الجديد" };
-    return { ok: true as const, code: cleanCode };
+    const { error } = await supabaseAdmin
+      .from("branch_invite_codes")
+      .upsert({ branch_id: data.branch_id, code: cleanCode, updated_at: new Date().toISOString() });
+    if (error) {
+      if (error.code === "23505") {
+        return { ok: false as const, error: "هذا الرمز مستخدم لفرع آخر بالفعل، اختر رمزاً مختلفاً" };
+      }
+      return { ok: false as const, error: "تعذر حفظ الكود الجديد" };
+    }
+    return { ok: true as const, code: cleanCode, branch_id: data.branch_id };
   });
 
 export const registerStaffWithInviteCode = createServerFn({ method: "POST" })
@@ -337,11 +360,27 @@ export const registerStaffWithInviteCode = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const cleanCode = data.code.trim().toUpperCase();
+    if (!cleanCode) {
+      return { ok: false as const, error: "رمز التفعيل مطلوب" };
+    }
 
-    const { data: invitation, error: inviteError } = await supabaseAdmin.from("staff_invitation_settings").select("code").eq("id", 1).maybeSingle();
-    const validCode = invitation?.code;
-    if (inviteError || !inviteCodeMatches(validCode, data.code)) {
-      return { ok: false as const, error: "رمز التفعيل غير صحيح، يرجى مراجعة إدارة الكافيه للحصول على الرمز الحالي" };
+    const { data: inviteRows, error: inviteError } = await supabaseAdmin
+      .from("branch_invite_codes")
+      .select("branch_id, code");
+    const matchedInvite = (inviteRows ?? []).find((r) => inviteCodeMatches(r.code, cleanCode));
+    if (inviteError || !matchedInvite) {
+      return { ok: false as const, error: "رمز التفعيل غير صحيح، يرجى مراجعة إدارة الفرع للحصول على الرمز الحالي" };
+    }
+
+    const { data: targetBranch } = await supabaseAdmin
+      .from("branches")
+      .select("id, name, is_active")
+      .eq("id", matchedInvite.branch_id)
+      .maybeSingle();
+
+    if (!targetBranch || !targetBranch.is_active) {
+      return { ok: false as const, error: "الفرع المرتبط بهذا الرمز موقوف حالياً" };
     }
 
     let userId: string | null = null;
@@ -358,12 +397,6 @@ export const registerStaffWithInviteCode = createServerFn({ method: "POST" })
         error: "هذا البريد الإلكتروني مسجل مسبقاً في النظام. إذا نسيت كلمة المرور، يرجى استخدام خيار (نسيت كلمة المرور) في شاشة الدخول.",
       };
     }
-
-    const { data: mainBranch } = await supabaseAdmin
-      .from("branches")
-      .select("id")
-      .eq("is_main", true)
-      .maybeSingle();
 
     const { data: newUser, error: createErr } = await supabaseAdmin.auth.admin.createUser({
       email: data.email,
@@ -384,7 +417,7 @@ export const registerStaffWithInviteCode = createServerFn({ method: "POST" })
       email: data.email,
       display_name: data.display_name || data.email.split("@")[0] || "موظف",
       role: defaultRole,
-      branch_id: mainBranch?.id ?? null,
+      branch_id: targetBranch.id,
       is_active: true,
     });
 
@@ -400,10 +433,11 @@ export const registerStaffWithInviteCode = createServerFn({ method: "POST" })
     await supabaseAdmin.from("activity_log").insert({
       actor_id: userId,
       actor_email: data.email,
-      action: "انضمام موظف جديد بكود الدعوة",
+      action: "انضمام موظف جديد بكود دعوة الفرع",
       entity: "staff",
       entity_id: userId,
-      details: { role: defaultRole, branch_id: mainBranch?.id ?? null, permissions: defaultPerms },
+      branch_id: targetBranch.id,
+      details: { role: defaultRole, branch_id: targetBranch.id, branch_name: targetBranch.name, permissions: defaultPerms },
     });
 
     return { ok: true as const };
