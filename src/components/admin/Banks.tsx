@@ -10,32 +10,53 @@ import { Switch } from "@/components/ui/switch";
 import type { BankAccount } from "@/lib/site";
 import { AdminCard, F } from "./shared";
 import { ConfirmDelete } from "./ConfirmDelete";
+import { BranchPicker } from "./BranchPicker";
 
 export function AdminBanks() {
   const qc = useQueryClient();
+  const [branchId, setBranchId] = useState("");
   const { data = [], isLoading } = useQuery({
-    queryKey: ["admin", "banks"],
+    queryKey: ["admin", "banks", branchId],
+    enabled: Boolean(branchId),
     queryFn: async () => {
-      const { data, error } = await supabase.from("bank_accounts").select("*").order("sort_order").order("created_at");
+      const { data, error } = await (supabase.from("bank_accounts") as any)
+        .select("*")
+        .eq("branch_id", branchId)
+        .order("sort_order")
+        .order("created_at");
       if (error) throw error;
-      return data;
+      return (data ?? []) as BankAccount[];
     },
   });
-  const refresh = () => { qc.invalidateQueries({ queryKey: ["admin"] }); qc.invalidateQueries({ queryKey: ["banks"] }); };
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ["admin", "banks"] });
+    qc.invalidateQueries({ queryKey: ["banks"] });
+  };
 
   async function add() {
-    const { error } = await supabase.from("bank_accounts").insert({ bank_name: "حساب جديد", is_active: false, sort_order: data.length + 1 });
+    if (!branchId) return toast.error("اختر الفرع أولاً");
+    const { error } = await (supabase.from("bank_accounts") as any).insert({
+      branch_id: branchId,
+      bank_name: "حساب جديد",
+      is_active: false,
+      sort_order: data.length + 1,
+    });
     if (error) return toast.error("تعذر الإضافة");
     refresh();
   }
 
   return (
-    <AdminCard title="الحسابات البنكية وطرق الدفع" action={<Button onClick={add}><Plus /> إضافة حساب</Button>}>
-      <p className="mb-4 text-sm text-muted-foreground">يظهر للعملاء فقط الحسابات المفعّلة. الحساب الجديد يبدأ غير مفعّل حتى تكمل بياناته.</p>
-      {isLoading ? <Loader2 className="mx-auto animate-spin text-sky" /> : data.length === 0 ? (
-        <p className="py-8 text-center text-muted-foreground">لم تتم إضافة أي حساب بعد.</p>
+    <AdminCard title="الحسابات البنكية وطرق الدفع" action={<Button onClick={add} disabled={!branchId}><Plus /> إضافة حساب</Button>}>
+      <BranchPicker value={branchId} onChange={setBranchId} />
+      <p className="mb-4 text-sm text-muted-foreground">يظهر لعملاء هذا الفرع فقط الحسابات المفعّلة. الحساب الجديد يبدأ غير مفعّل حتى تكمل بياناته.</p>
+      {isLoading ? (
+        <Loader2 className="mx-auto animate-spin text-sky" />
+      ) : data.length === 0 ? (
+        <p className="py-8 text-center text-muted-foreground">لم تتم إضافة أي حساب لهذا الفرع بعد.</p>
       ) : (
-        <div className="grid gap-4 xl:grid-cols-2">{data.map((b) => <BankForm key={b.id} bank={b} onChange={refresh} />)}</div>
+        <div className="grid gap-4 xl:grid-cols-2">
+          {data.map((b) => <BankForm key={b.id} bank={b} onChange={refresh} />)}
+        </div>
       )}
     </AdminCard>
   );
@@ -48,8 +69,13 @@ function BankForm({ bank, onChange }: { bank: BankAccount; onChange: () => void 
     if (!b.bank_name.trim()) return toast.error("اسم البنك مطلوب");
     setBusy(true);
     const { error } = await supabase.from("bank_accounts").update({
-      bank_name: b.bank_name.trim(), account_name: b.account_name.trim(), account_number: b.account_number.trim(),
-      mobile_money: b.mobile_money.trim(), instructions: b.instructions.trim(), is_active: b.is_active, sort_order: b.sort_order,
+      bank_name: b.bank_name.trim(),
+      account_name: b.account_name.trim(),
+      account_number: b.account_number.trim(),
+      mobile_money: b.mobile_money.trim(),
+      instructions: b.instructions.trim(),
+      is_active: b.is_active,
+      sort_order: b.sort_order,
     }).eq("id", b.id);
     setBusy(false);
     if (error) return toast.error("تعذر الحفظ");
