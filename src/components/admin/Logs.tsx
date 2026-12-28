@@ -1,7 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AdminCard } from "./shared";
+import { BranchPicker } from "./BranchPicker";
 
 function detailText(d: unknown) {
   if (!d || typeof d !== "object") return "";
@@ -18,18 +20,27 @@ function detailText(d: unknown) {
 }
 
 export function AdminLogs() {
+  const [branchId, setBranchId] = useState("");
   const { data = [], isLoading } = useQuery({
-    queryKey: ["admin", "logs"],
+    queryKey: ["admin", "logs", branchId],
+    enabled: Boolean(branchId),
     queryFn: async () => {
-      const { data, error } = await supabase.from("activity_log").select("*").order("created_at", { ascending: false }).limit(300);
+      const { data, error } = await (supabase.from("activity_log") as any)
+        .select("*")
+        .eq("branch_id", branchId)
+        .order("created_at", { ascending: false })
+        .limit(300);
       if (error) throw error;
-      return data;
+      return (data ?? []) as any[];
     },
   });
   return (
     <AdminCard title="آخر العمليات">
-      {isLoading ? <Loader2 className="mx-auto animate-spin" /> : data.length === 0 ? (
-        <p className="py-6 text-center text-muted-foreground">لا توجد عمليات مسجلة بعد.</p>
+      <BranchPicker value={branchId} onChange={setBranchId} />
+      {isLoading ? (
+        <Loader2 className="mx-auto animate-spin" />
+      ) : data.length === 0 ? (
+        <p className="py-6 text-center text-muted-foreground">لا توجد عمليات مسجلة لهذا الفرع بعد.</p>
       ) : (
         <ul className="divide-y divide-border">
           {data.map((l) => (
