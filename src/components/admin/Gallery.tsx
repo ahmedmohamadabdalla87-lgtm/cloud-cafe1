@@ -8,28 +8,42 @@ import { Button } from "@/components/ui/button";
 import type { GalleryItem } from "@/lib/site";
 import { AdminCard, uploadMedia } from "./shared";
 import { ConfirmDelete } from "./ConfirmDelete";
+import { BranchPicker } from "./BranchPicker";
 
 export function AdminGallery() {
   const qc = useQueryClient();
+  const [branchId, setBranchId] = useState("");
   const [busy, setBusy] = useState(false);
+
   const { data = [], isLoading } = useQuery({
-    queryKey: ["admin", "gallery"],
+    queryKey: ["admin", "gallery", branchId],
+    enabled: Boolean(branchId),
     queryFn: async () => {
-      const { data, error } = await supabase.from("gallery").select("*").order("sort_order");
+      const { data, error } = await (supabase.from("gallery") as any)
+        .select("*")
+        .eq("branch_id", branchId)
+        .order("sort_order");
       if (error) throw error;
-      return data;
+      return (data ?? []) as GalleryItem[];
     },
   });
-  const refresh = () => { qc.invalidateQueries({ queryKey: ["admin"] }); qc.invalidateQueries({ queryKey: ["gallery"] }); };
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ["admin", "gallery"] });
+    qc.invalidateQueries({ queryKey: ["gallery"] });
+  };
 
   async function upload(files: FileList | null) {
-    if (!files?.length) return;
+    if (!files?.length || !branchId) return;
     setBusy(true);
     try {
       let order = data.length;
       for (const f of Array.from(files)) {
         const url = await uploadMedia(f, "gallery");
-        const { error } = await supabase.from("gallery").insert({ image_url: url, sort_order: ++order });
+        const { error } = await (supabase.from("gallery") as any).insert({
+          branch_id: branchId,
+          image_url: url,
+          sort_order: ++order,
+        });
         if (error) throw error;
       }
       toast.success("تم رفع الصور");
@@ -63,7 +77,7 @@ export function AdminGallery() {
     <AdminCard
       title="معرض الصور"
       action={
-        <Button asChild disabled={busy}>
+        <Button asChild disabled={busy || !branchId}>
           <label className="cursor-pointer">
             {busy ? <Loader2 className="animate-spin" /> : <Upload />} رفع صور
             <input type="file" accept="image/jpeg,image/png,image/webp" multiple className="sr-only" onChange={(e) => upload(e.target.files)} />
@@ -71,8 +85,11 @@ export function AdminGallery() {
         </Button>
       }
     >
-      {isLoading ? <Loader2 className="mx-auto animate-spin text-sky" /> : data.length === 0 ? (
-        <p className="py-8 text-center text-muted-foreground">لا توجد صور بعد. ارفع صوراً حقيقية من الكافيه.</p>
+      <BranchPicker value={branchId} onChange={setBranchId} />
+      {isLoading ? (
+        <Loader2 className="mx-auto animate-spin text-sky" />
+      ) : data.length === 0 ? (
+        <p className="py-8 text-center text-muted-foreground">لا توجد صور لهذا الفرع بعد.</p>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {data.map((g, i) => (
