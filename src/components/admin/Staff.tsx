@@ -1,3 +1,4 @@
+
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState, useEffect } from "react";
@@ -139,13 +140,16 @@ export function AdminStaff({ selfId, isOwner = false }: { selfId: string; isOwne
   }, [branches, branchId]);
 
   useEffect(() => {
-    getCode().then((res) => {
-      if (res?.ok && res.code) {
-        setCurrentCode(res.code);
-        setNewCodeInput(res.code);
+    if (!branchId) return;
+    setCurrentCode("");
+    setNewCodeInput("");
+    getCode({ data: { branch_id: branchId } }).then((res) => {
+      if (res?.ok) {
+        setCurrentCode(res.code ?? "");
+        setNewCodeInput(res.code ?? "");
       }
     }).catch(() => {});
-  }, []);
+  }, [branchId]);
 
   const { data = [], isLoading } = useQuery({
     queryKey: ["admin", "staff"],
@@ -165,13 +169,14 @@ export function AdminStaff({ selfId, isOwner = false }: { selfId: string; isOwne
   const branchName = (id: string | null) => branches.find((b) => b.id === id)?.name ?? "غير محدد";
 
   async function handleSaveInviteCode() {
+    if (!branchId) return toast.error("اختر الفرع أولاً");
     if (!newCodeInput.trim()) return toast.error("يرجى إدخال كود صحيح");
     setCodeBusy(true);
     try {
-      const res = await setCode({ data: { code: newCodeInput.trim() } });
+      const res = await setCode({ data: { branch_id: branchId, code: newCodeInput.trim() } });
       if (!res.ok) return toast.error(res.error || "تعذر حفظ الكود الجديد");
       setCurrentCode(res.code);
-      toast.success(`تم تحديث كود انضمام الموظفين إلى: ${res.code}`);
+      toast.success(`تم تحديث كود انضمام الفرع إلى: ${res.code}`);
     } catch {
       toast.error("حدث خطأ أثناء حفظ كود الانضمام");
     } finally {
@@ -264,49 +269,64 @@ export function AdminStaff({ selfId, isOwner = false }: { selfId: string; isOwne
 
   return (
     <div className="space-y-6">
-      {isOwner && (
-        <AdminCard title="كود انضمام الموظفين (رمز التفعيل السري)">
-          <div className="space-y-4">
-            <p className="text-sm text-muted-foreground leading-relaxed">
-              هذا هو الرمز الذي يُطلب من الموظف الجديد إدخاله عند إنشاء حسابه من صفحة الإدارة لربطه بالنظام تلقائياً بالفرع الرئيسي. يمكنك تغييره هنا في أي وقت.
-            </p>
-            <div className="flex flex-wrap items-center gap-4 rounded-2xl border border-border bg-muted/40 p-4">
-              <div>
-                <span className="text-xs text-muted-foreground block mb-1">الكود الفعّال حالياً:</span>
-                <div className="flex items-center gap-2">
-                  <span className="font-latin text-xl font-bold tracking-widest text-deep bg-card px-4 py-1.5 rounded-xl border border-border shadow-sm">
-                    {currentCode || "لم يُعيّن رمز؛ التسجيل متوقف"}
-                  </span>
-                  <Button variant="outline" size="sm" onClick={handleCopyCode} disabled={!currentCode} className="h-9 gap-1.5">
-                    {copied ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
-                    {copied ? "تم النسخ" : "نسخ الكود"}
-                  </Button>
-                </div>
-              </div>
+      <AdminCard title="كود انضمام الموظفين (خاص بكل فرع)">
+        <div className="space-y-4">
+          <p className="text-sm text-muted-foreground leading-relaxed">
+            لكل فرع رمز تفعيل خاص به. عند إدخال الموظف الجديد للرمز أثناء إنشاء حسابه، يُربط تلقائياً بالفرع صاحب هذا الرمز.
+          </p>
+          {isOwner && branches.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold text-muted-foreground">اختر الفرع:</span>
+              <Select value={branchId} onValueChange={setBranchId}>
+                <SelectTrigger className="w-60 max-w-full bg-card">
+                  <SelectValue placeholder="اختر الفرع" />
+                </SelectTrigger>
+                <SelectContent>
+                  {branches.map((b) => (
+                    <SelectItem key={b.id} value={b.id}>{b.name} ({b.code})</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
-            <div className="pt-2">
-              <label className="text-xs font-semibold text-muted-foreground block mb-1.5">تغيير الكود إلى كود جديد:</label>
-              <div className="flex flex-wrap items-center gap-2 max-w-md">
-                <Input
-                  placeholder="مثال: CLOUD2026"
-                  value={newCodeInput}
-                  onChange={(e) => setNewCodeInput(e.target.value.toUpperCase())}
-                  className="h-11 font-latin text-base font-bold tracking-wider uppercase flex-1"
-                  dir="ltr"
-                />
-                <Button
-                  onClick={handleSaveInviteCode}
-                  disabled={codeBusy || !newCodeInput.trim() || newCodeInput.trim() === currentCode}
-                  className="h-11 gap-1.5"
-                >
-                  {codeBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-                  حفظ الكود الجديد
+          )}
+          <div className="flex flex-wrap items-center gap-4 rounded-2xl border border-border bg-muted/40 p-4">
+            <div>
+              <span className="text-xs text-muted-foreground block mb-1">
+                الكود الفعّال لـ {branchName(branchId)}:
+              </span>
+              <div className="flex items-center gap-2">
+                <span className="font-latin text-xl font-bold tracking-widest text-deep bg-card px-4 py-1.5 rounded-xl border border-border shadow-sm">
+                  {currentCode || "لم يُعيّن رمز لهذا الفرع؛ التسجيل فيه متوقف"}
+                </span>
+                <Button variant="outline" size="sm" onClick={handleCopyCode} disabled={!currentCode} className="h-9 gap-1.5">
+                  {copied ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
+                  {copied ? "تم النسخ" : "نسخ الكود"}
                 </Button>
               </div>
             </div>
           </div>
-        </AdminCard>
-      )}
+          <div className="pt-2">
+            <label className="text-xs font-semibold text-muted-foreground block mb-1.5">تغيير كود هذا الفرع إلى كود جديد:</label>
+            <div className="flex flex-wrap items-center gap-2 max-w-md">
+              <Input
+                placeholder="مثال: KRT2026"
+                value={newCodeInput}
+                onChange={(e) => setNewCodeInput(e.target.value.toUpperCase())}
+                className="h-11 font-latin text-base font-bold tracking-wider uppercase flex-1"
+                dir="ltr"
+              />
+              <Button
+                onClick={handleSaveInviteCode}
+                disabled={codeBusy || !branchId || !newCodeInput.trim() || newCodeInput.trim() === currentCode}
+                className="h-11 gap-1.5"
+              >
+                {codeBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                حفظ كود الفرع
+              </Button>
+            </div>
+          </div>
+        </div>
+      </AdminCard>
 
       <AdminCard title="إضافة موظف يدوياً">
         <p className="mb-4 text-sm text-muted-foreground">
