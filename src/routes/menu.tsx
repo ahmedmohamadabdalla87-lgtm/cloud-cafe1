@@ -7,7 +7,15 @@ import { ProductCard } from "@/components/site/ProductCard";
 import { EmptyState, PageHero } from "@/components/site/ui";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
-import { categoriesQuery, DEFAULT_SETTINGS, optionsQuery, productsQuery, settingsQuery, type Category } from "@/lib/site";
+import { useBranch } from "@/lib/branch";
+import {
+  branchCategoriesQuery,
+  branchOptionsQuery,
+  branchProductsQuery,
+  DEFAULT_SETTINGS,
+  settingsQuery,
+  type Category,
+} from "@/lib/site";
 import { useLanguage } from "@/lib/language";
 import { ORDERS_PAUSED_MESSAGE } from "@/lib/order-availability";
 
@@ -41,13 +49,9 @@ function CategoryButton({
       className="group relative flex h-20 sm:h-22 md:h-24 w-full items-center justify-between gap-4 overflow-hidden rounded-3xl bg-gradient-deep px-5 sm:px-7 text-start shadow-soft transition hover:-translate-y-0.5 hover:shadow-float focus-visible:outline-2 focus-visible:outline-sky cursor-pointer"
     >
       <span className="absolute inset-y-0 start-0 w-1.5 bg-sky/70 transition group-hover:w-3" aria-hidden />
-
-      {/* اسم التصنيف */}
       <span className="min-w-0 flex-1 truncate font-display text-xl font-bold text-deep-foreground md:text-2xl">
         {title}
       </span>
-
-      {/* الاسم الإنجليزي وصورة القسم */}
       <div className="flex shrink-0 items-center gap-3 sm:gap-4">
         {!isEn && category.name_en && (
           <span className="hidden sm:inline-block font-latin text-sm font-semibold text-deep-foreground/80 md:text-base">
@@ -73,14 +77,19 @@ function CategoryButton({
 
 function MenuPage() {
   const { t, isEn } = useLanguage();
+  const { branch, branchId } = useBranch();
   const { data: s = DEFAULT_SETTINGS } = useQuery(settingsQuery);
-  const cats = useQuery(categoriesQuery);
-  const prods = useQuery(productsQuery);
-  const opts = useQuery(optionsQuery);
+  const cats = useQuery(branchCategoriesQuery(branchId));
+  const prods = useQuery(branchProductsQuery(branchId));
+  const opts = useQuery(branchOptionsQuery(branchId));
   const [active, setActive] = useState<string | null>(null);
   const [q, setQ] = useState("");
 
-  // الانتقال التلقائي لأول المنتجات عند الضغط على أي تصنيف
+  useEffect(() => {
+    setActive(null);
+    setQ("");
+  }, [branchId]);
+
   useEffect(() => {
     if (!active) return;
     const frame = window.requestAnimationFrame(() => {
@@ -120,18 +129,19 @@ function MenuPage() {
 
   const searchResults = nq && !activeCategory ? (prods.data ?? []).filter(matches) : null;
   const loading = cats.isLoading || prods.isLoading;
+  const ordersPaused = branch ? !branch.orders_enabled : s.orders_enabled === false;
 
   return (
     <>
-      <PageHero eyebrow="Cloud Café" title={t("القائمة")} />
+      <PageHero eyebrow={branch?.name ?? "Cloud Café"} title={t("القائمة")} />
 
       <section className="container-site py-10">
-        {s.orders_enabled === false && (
+        {ordersPaused && (
           <p role="status" className="mb-6 rounded-xl border border-warning/40 bg-warning/10 p-4 text-sm font-semibold text-foreground">
             {t(ORDERS_PAUSED_MESSAGE)}
           </p>
         )}
-        {/* شريط البحث */}
+
         <div className="relative mx-auto mb-10 max-w-xl">
           <Search className="pointer-events-none absolute top-1/2 start-4 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -142,11 +152,9 @@ function MenuPage() {
           />
         </div>
 
-        {/* أقسام القائمة: تظهر فقط عند عدم اختيار تصنيف ولم يتم البحث */}
         {!activeCategory && !searchResults && (
           <div className="mx-auto mb-14 max-w-3xl">
             <div className="flex flex-col gap-4 sm:gap-5">
-              {/* زر جميع المنتجات */}
               <button
                 onClick={() => setActive("all")}
                 className="group relative flex h-20 sm:h-22 md:h-24 w-full items-center justify-between gap-4 overflow-hidden rounded-3xl bg-gradient-deep px-5 sm:px-7 text-start shadow-soft transition hover:-translate-y-0.5 hover:shadow-float focus-visible:outline-2 focus-visible:outline-sky cursor-pointer"
@@ -165,7 +173,6 @@ function MenuPage() {
                 </div>
               </button>
 
-              {/* أزرار بقية التصنيفات */}
               {cats.data?.map((cat) => (
                 <CategoryButton
                   key={cat.id}
@@ -178,7 +185,6 @@ function MenuPage() {
           </div>
         )}
 
-        {/* عرض المنتجات عند اختيار تصنيف محدد */}
         {activeCategory ? (
           <div>
             <div
@@ -211,12 +217,7 @@ function MenuPage() {
             ) : (
               <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
                 {list.map((p) => (
-                  <ProductCard
-                    key={p.id}
-                    product={p}
-                    options={optsFor(p.id)}
-                    currency={s.currency}
-                  />
+                  <ProductCard key={p.id} product={p} options={optsFor(p.id)} currency={s.currency} />
                 ))}
               </div>
             )}
@@ -227,12 +228,7 @@ function MenuPage() {
               <h2 className="text-2xl font-bold text-deep dark:text-foreground">
                 {t("نتائج البحث")} ({searchResults.length})
               </h2>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setQ("")}
-                className="rounded-full cursor-pointer"
-              >
+              <Button variant="ghost" size="sm" onClick={() => setQ("")} className="rounded-full cursor-pointer">
                 {t("إلغاء البحث")}
               </Button>
             </div>
@@ -243,12 +239,7 @@ function MenuPage() {
             ) : (
               <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
                 {searchResults.map((p) => (
-                  <ProductCard
-                    key={p.id}
-                    product={p}
-                    options={optsFor(p.id)}
-                    currency={s.currency}
-                  />
+                  <ProductCard key={p.id} product={p} options={optsFor(p.id)} currency={s.currency} />
                 ))}
               </div>
             )}
