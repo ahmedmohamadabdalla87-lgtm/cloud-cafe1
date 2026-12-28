@@ -1,7 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ImagePlaceholder, PageHero } from "@/components/site/ui";
-import { galleryQuery } from "@/lib/site";
+import { useBranch } from "@/lib/branch";
+import { branchGalleryQuery } from "@/lib/site";
 
 export const Route = createFileRoute("/gallery")({
   head: () => ({
@@ -18,15 +19,20 @@ export const Route = createFileRoute("/gallery")({
 });
 
 function Gallery() {
-  const { data = [], isLoading } = useQuery(galleryQuery);
+  const { branch, branchId } = useBranch();
+  const { data = [], isLoading } = useQuery(branchGalleryQuery(branchId));
   return (
     <>
-      <PageHero title="معرض الصور">لقطات من أجواء كلاود.</PageHero>
+      <PageHero eyebrow={branch?.name ?? "Cloud Café"} title="معرض الصور">لقطات من أجواء كلاود.</PageHero>
       <section className="container-site py-12">
         {!isLoading && data.length === 0 ? (
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {Array.from({ length: 6 }).map((_, i) => (
-              <ImagePlaceholder key={i} label={i === 0 ? "ستتم إضافة صور الكافيه قريباً" : ""} className={i === 0 ? "aspect-square sm:row-span-2 sm:aspect-auto" : "aspect-[4/3]"} />
+              <ImagePlaceholder
+                key={i}
+                label={i === 0 ? "ستتم إضافة صور هذا الفرع قريباً" : ""}
+                className={i === 0 ? "aspect-square sm:row-span-2 sm:aspect-auto" : "aspect-[4/3]"}
+              />
             ))}
           </div>
         ) : (
