@@ -1,7 +1,21 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
-import { Building2, Loader2, MapPin, Pencil, Phone, Plus, Clock, Check, X, Copy } from "lucide-react";
+import {
+  Building2,
+  Loader2,
+  MapPin,
+  Pencil,
+  Phone,
+  Plus,
+  Clock,
+  Check,
+  X,
+  Copy,
+  Palette,
+  RotateCcw,
+  Trash2,
+} from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -17,8 +31,16 @@ import {
   toggleBranchOrders,
   copyMenuFromMain,
   assignBranchManager,
+  getBranchDeleteInfo,
+  deleteBranch,
 } from "@/lib/branches.functions";
 import { AdminCard, F } from "./shared";
+
+const DEFAULT_COLORS = {
+  primary: "#74BEE8",
+  deep: "#1E3A5F",
+  accent: "#8A5A3B",
+};
 
 interface BranchRow {
   id: string;
@@ -32,6 +54,120 @@ interface BranchRow {
   is_main: boolean;
   is_active: boolean;
   orders_enabled?: boolean;
+  theme_primary?: string | null;
+  theme_deep?: string | null;
+  theme_accent?: string | null;
+}
+
+type ThemeForm = {
+  theme_primary: string | null;
+  theme_deep: string | null;
+  theme_accent: string | null;
+};
+
+function BranchColorEditor({
+  value,
+  onChange,
+  previewName,
+}: {
+  value: ThemeForm;
+  onChange: (next: ThemeForm) => void;
+  previewName: string;
+}) {
+  const hasCustom = Boolean(value.theme_primary || value.theme_deep || value.theme_accent);
+  const p = value.theme_primary || DEFAULT_COLORS.primary;
+  const d = value.theme_deep || DEFAULT_COLORS.deep;
+  const a = value.theme_accent || DEFAULT_COLORS.accent;
+
+  return (
+    <div className="space-y-3 rounded-2xl border border-border/70 bg-muted/30 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 text-sm font-semibold text-deep">
+          <Palette className="h-4 w-4 text-sky" />
+          ألوان الفرع (اختياري)
+        </div>
+        {hasCustom && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => onChange({ theme_primary: null, theme_deep: null, theme_accent: null })}
+            className="gap-1.5 text-xs"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            استعادة ألوان كلاود الافتراضية
+          </Button>
+        )}
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-3">
+        <label className="flex items-center justify-between gap-2 rounded-xl border border-border bg-card px-3 py-2 text-xs">
+          <span>اللون الأساسي</span>
+          <div className="flex items-center gap-2">
+            <span className="font-mono text-[11px] text-muted-foreground" dir="ltr">
+              {value.theme_primary ?? "افتراضي"}
+            </span>
+            <input
+              type="color"
+              value={p}
+              onChange={(e) => onChange({ ...value, theme_primary: e.target.value.toUpperCase() })}
+              className="h-7 w-9 cursor-pointer rounded border border-border bg-transparent p-0"
+              aria-label="اللون الأساسي للفرع"
+            />
+          </div>
+        </label>
+
+        <label className="flex items-center justify-between gap-2 rounded-xl border border-border bg-card px-3 py-2 text-xs">
+          <span>اللون الداكن</span>
+          <div className="flex items-center gap-2">
+            <span className="font-mono text-[11px] text-muted-foreground" dir="ltr">
+              {value.theme_deep ?? "افتراضي"}
+            </span>
+            <input
+              type="color"
+              value={d}
+              onChange={(e) => onChange({ ...value, theme_deep: e.target.value.toUpperCase() })}
+              className="h-7 w-9 cursor-pointer rounded border border-border bg-transparent p-0"
+              aria-label="اللون الداكن للفرع"
+            />
+          </div>
+        </label>
+
+        <label className="flex items-center justify-between gap-2 rounded-xl border border-border bg-card px-3 py-2 text-xs">
+          <span>لون اللمسة</span>
+          <div className="flex items-center gap-2">
+            <span className="font-mono text-[11px] text-muted-foreground" dir="ltr">
+              {value.theme_accent ?? "افتراضي"}
+            </span>
+            <input
+              type="color"
+              value={a}
+              onChange={(e) => onChange({ ...value, theme_accent: e.target.value.toUpperCase() })}
+              className="h-7 w-9 cursor-pointer rounded border border-border bg-transparent p-0"
+              aria-label="لون اللمسة للفرع"
+            />
+          </div>
+        </label>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-3 py-2.5">
+        <div className="flex items-center gap-2">
+          <span className="h-4 w-4 rounded-full border border-border" style={{ backgroundColor: p }} />
+          <span className="h-4 w-4 rounded-full border border-border" style={{ backgroundColor: d }} />
+          <span className="h-4 w-4 rounded-full border border-border" style={{ backgroundColor: a }} />
+          <span className="text-xs font-semibold" style={{ color: d }}>
+            معاينة: {previewName || "اسم الفرع"}
+          </span>
+        </div>
+        <span
+          className="rounded-full px-3 py-1 text-[11px] font-medium text-primary-foreground"
+          style={{ backgroundColor: d }}
+        >
+          زر تجريبي
+        </span>
+      </div>
+    </div>
+  );
 }
 
 export function AdminBranches() {
@@ -43,6 +179,8 @@ export function AdminBranches() {
   const setOrders = useServerFn(toggleBranchOrders);
   const copyMenu = useServerFn(copyMenuFromMain);
   const setManager = useServerFn(assignBranchManager);
+  const fetchDeleteInfo = useServerFn(getBranchDeleteInfo);
+  const removeBranch = useServerFn(deleteBranch);
 
   const [newForm, setNewForm] = useState({
     name: "",
@@ -52,6 +190,9 @@ export function AdminBranches() {
     whatsapp: "",
     opening_hours: "",
     copy_menu: true,
+    theme_primary: null as string | null,
+    theme_deep: null as string | null,
+    theme_accent: null as string | null,
   });
   const [creating, setCreating] = useState(false);
 
@@ -62,9 +203,17 @@ export function AdminBranches() {
     phone: "",
     whatsapp: "",
     opening_hours: "",
+    theme_primary: null as string | null,
+    theme_deep: null as string | null,
+    theme_accent: null as string | null,
   });
   const [savingId, setSavingId] = useState<string | null>(null);
   const [copyingId, setCopyingId] = useState<string | null>(null);
+
+  const [deleteTarget, setDeleteTarget] = useState<BranchRow | null>(null);
+  const [deleteInfo, setDeleteInfo] = useState<{ orders: number; staff: number; products: number } | null>(null);
+  const [loadingDeleteInfo, setLoadingDeleteInfo] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const { data, isLoading } = useQuery({
     queryKey: ["admin", "branches"],
@@ -99,7 +248,18 @@ export function AdminBranches() {
       const res = await addBranch({ data: newForm });
       if (!res.ok) return toast.error(res.error);
       toast.success(newForm.copy_menu ? "تم إضافة الفرع ونسخ المنيو من الفرع الرئيسي" : "تم إضافة الفرع بنجاح");
-      setNewForm({ name: "", code: "", address: "", phone: "", whatsapp: "", opening_hours: "", copy_menu: true });
+      setNewForm({
+        name: "",
+        code: "",
+        address: "",
+        phone: "",
+        whatsapp: "",
+        opening_hours: "",
+        copy_menu: true,
+        theme_primary: null,
+        theme_deep: null,
+        theme_accent: null,
+      });
       qc.invalidateQueries({ queryKey: ["admin", "branches"] });
       qc.invalidateQueries({ queryKey: ["public", "branches"] });
     } catch {
@@ -130,6 +290,9 @@ export function AdminBranches() {
       phone: b.phone,
       whatsapp: b.whatsapp,
       opening_hours: b.opening_hours,
+      theme_primary: b.theme_primary ?? null,
+      theme_deep: b.theme_deep ?? null,
+      theme_accent: b.theme_accent ?? null,
     });
   }
 
@@ -138,7 +301,7 @@ export function AdminBranches() {
     try {
       const res = await saveBranch({ data: { id, ...editForm } });
       if (!res.ok) return toast.error(res.error);
-      toast.success("تم حفظ بيانات الفرع");
+      toast.success("تم حفظ بيانات وألوان الفرع");
       setEditingId(null);
       qc.invalidateQueries({ queryKey: ["admin", "branches"] });
       qc.invalidateQueries({ queryKey: ["public", "branches"] });
@@ -186,6 +349,49 @@ export function AdminBranches() {
       toast.error("تعذر تعيين مدير الفرع");
     }
   }
+
+  async function openDeleteModal(b: BranchRow) {
+    setDeleteTarget(b);
+    setDeleteInfo(null);
+    setLoadingDeleteInfo(true);
+    try {
+      const res = await fetchDeleteInfo({ data: { id: b.id } });
+      if (!res.ok) {
+        toast.error(res.error);
+        setDeleteTarget(null);
+        return;
+      }
+      setDeleteInfo({ orders: res.orders, staff: res.staff, products: res.products });
+    } catch {
+      toast.error("تعذر فحص ارتباطات الفرع");
+      setDeleteTarget(null);
+    } finally {
+      setLoadingDeleteInfo(false);
+    }
+  }
+
+  async function confirmDeleteBranch() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      const res = await removeBranch({ data: { id: deleteTarget.id } });
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+      toast.success(`تم حذف فرع ${deleteTarget.name}`);
+      setDeleteTarget(null);
+      setDeleteInfo(null);
+      qc.invalidateQueries({ queryKey: ["admin", "branches"] });
+      qc.invalidateQueries({ queryKey: ["public", "branches"] });
+    } catch {
+      toast.error("تعذر حذف الفرع");
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  const canConfirmDelete = Boolean(deleteInfo && deleteInfo.orders === 0 && deleteInfo.staff === 0);
 
   return (
     <div className="space-y-6">
@@ -241,6 +447,17 @@ export function AdminBranches() {
                 />
               </F>
             </div>
+
+            <BranchColorEditor
+              value={{
+                theme_primary: newForm.theme_primary,
+                theme_deep: newForm.theme_deep,
+                theme_accent: newForm.theme_accent,
+              }}
+              onChange={(next) => setNewForm((f) => ({ ...f, ...next }))}
+              previewName={newForm.name}
+            />
+
             <label className="flex items-center gap-3 text-sm font-medium cursor-pointer select-none">
               <Switch
                 checked={newForm.copy_menu}
@@ -269,11 +486,17 @@ export function AdminBranches() {
               const isEditing = editingId === b.id;
               const canEdit = isOwner || isBranchManager;
               const ordersOn = b.orders_enabled !== false;
+              const p = b.theme_primary || DEFAULT_COLORS.primary;
+              const d = b.theme_deep || DEFAULT_COLORS.deep;
+              const a = b.theme_accent || DEFAULT_COLORS.accent;
               return (
                 <div key={b.id} className="rounded-2xl border border-border bg-card p-4 space-y-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="flex items-start gap-3">
-                      <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-muted text-deep">
+                      <div
+                        className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-primary-foreground"
+                        style={{ backgroundColor: d }}
+                      >
                         <Building2 className="h-5 w-5" />
                       </div>
                       <div>
@@ -289,6 +512,12 @@ export function AdminBranches() {
                           <Badge variant={ordersOn ? "outline" : "destructive"} className="text-xs">
                             {ordersOn ? "يستقبل الطلبات" : "الطلبات متوقفة"}
                           </Badge>
+                          <span className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground">
+                            <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: p }} />
+                            <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: d }} />
+                            <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: a }} />
+                            {b.theme_primary || b.theme_deep || b.theme_accent ? "ألوان مخصصة" : "الألوان الافتراضية"}
+                          </span>
                         </div>
                         <div className="mt-2 space-y-1 text-xs text-muted-foreground">
                           {b.address && (
@@ -340,6 +569,16 @@ export function AdminBranches() {
                           <Pencil className="h-3.5 w-3.5" /> تعديل
                         </Button>
                       )}
+                      {isOwner && !b.is_main && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => openDeleteModal(b)}
+                          className="gap-1.5 border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" /> حذف الفرع
+                        </Button>
+                      )}
                     </div>
                   </div>
 
@@ -366,7 +605,7 @@ export function AdminBranches() {
                   )}
 
                   {isEditing && (
-                    <div className="pt-3 border-t border-border/50 space-y-3">
+                    <div className="pt-3 border-t border-border/50 space-y-4">
                       <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
                         <F label="اسم الفرع">
                           <Input value={editForm.name} onChange={(e) => setEditForm((f) => ({ ...f, name: e.target.value }))} />
@@ -384,6 +623,17 @@ export function AdminBranches() {
                           <Input value={editForm.address} onChange={(e) => setEditForm((f) => ({ ...f, address: e.target.value }))} />
                         </F>
                       </div>
+
+                      <BranchColorEditor
+                        value={{
+                          theme_primary: editForm.theme_primary,
+                          theme_deep: editForm.theme_deep,
+                          theme_accent: editForm.theme_accent,
+                        }}
+                        onChange={(next) => setEditForm((f) => ({ ...f, ...next }))}
+                        previewName={editForm.name}
+                      />
+
                       <div className="flex gap-2">
                         <Button size="sm" onClick={() => handleSaveEdit(b.id)} disabled={savingId === b.id} className="gap-1.5">
                           {savingId === b.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
@@ -401,6 +651,75 @@ export function AdminBranches() {
           </div>
         )}
       </AdminCard>
+
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-foreground/50 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md space-y-4 rounded-3xl border border-border bg-card p-6 shadow-float">
+            <div className="space-y-1">
+              <h3 className="text-lg font-bold text-deep">تأكيد حذف الفرع</h3>
+              <p className="text-sm text-muted-foreground">
+                هل أنت متأكد من حذف <span className="font-semibold text-foreground">{deleteTarget.name}</span>؟
+              </p>
+            </div>
+
+            {loadingDeleteInfo ? (
+              <div className="flex items-center justify-center gap-2 py-4 text-sm text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                جاري فحص بيانات الفرع...
+              </div>
+            ) : deleteInfo ? (
+              <div className="space-y-3">
+                <div className="grid grid-cols-3 gap-2 rounded-2xl bg-muted/50 p-3 text-center text-xs">
+                  <div>
+                    <p className="text-base font-bold text-deep">{deleteInfo.orders}</p>
+                    <p className="text-muted-foreground">طلبات</p>
+                  </div>
+                  <div>
+                    <p className="text-base font-bold text-deep">{deleteInfo.staff}</p>
+                    <p className="text-muted-foreground">موظفون</p>
+                  </div>
+                  <div>
+                    <p className="text-base font-bold text-deep">{deleteInfo.products}</p>
+                    <p className="text-muted-foreground">منتجات</p>
+                  </div>
+                </div>
+
+                {canConfirmDelete ? (
+                  <p className="text-xs leading-relaxed text-destructive">
+                    سيُحذف الفرع نهائياً مع منتجاته وتصنيفاته وطاولاته وإعداداته ولا يمكن التراجع عن ذلك.
+                  </p>
+                ) : (
+                  <p className="rounded-xl bg-destructive/10 p-3 text-xs leading-relaxed text-destructive">
+                    لا يمكن حذف هذا الفرع لأن لديه طلبات أو موظفين مرتبطين به. لحماية البيانات، يمكنك إيقاف الفرع بدلاً من حذفه أو نقل الموظفين أولاً.
+                  </p>
+                )}
+              </div>
+            ) : null}
+
+            <div className="flex gap-2 pt-1">
+              <Button
+                variant="destructive"
+                className="flex-1 gap-1.5"
+                disabled={!canConfirmDelete || deleting || loadingDeleteInfo}
+                onClick={confirmDeleteBranch}
+              >
+                {deleting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+                حذف نهائي
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setDeleteTarget(null);
+                  setDeleteInfo(null);
+                }}
+                disabled={deleting}
+              >
+                إلغاء
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
