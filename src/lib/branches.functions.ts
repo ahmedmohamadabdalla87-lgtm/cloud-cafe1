@@ -50,7 +50,7 @@ export const listPublicBranches = createServerFn({ method: "GET" }).handler(asyn
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const { data, error } = await supabaseAdmin
     .from("branches")
-    .select("id, name, code, address, phone, whatsapp, opening_hours, is_main, orders_enabled, theme_primary, theme_deep, theme_accent")
+    .select("id, name, code, address, phone, whatsapp, opening_hours, is_main, orders_enabled, theme_primary, theme_deep, theme_accent, theme_bg, hero_image_url")
     .eq("is_active", true)
     .order("is_main", { ascending: false })
     .order("created_at", { ascending: true });
@@ -117,6 +117,8 @@ export const createBranch = createServerFn({ method: "POST" })
         is_main: false,
         is_active: true,
         orders_enabled: true,
+        theme_bg: data.theme_bg,
+        hero_image_url: data.hero_image_url,
       })
       .select("*")
       .single();
@@ -192,7 +194,10 @@ export const updateBranch = createServerFn({ method: "POST" })
         theme_primary: data.theme_primary,
         theme_deep: data.theme_deep,
         theme_accent: data.theme_accent,
-        updated_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),   
+        theme_bg: data.theme_bg,
+        hero_image_url: data.hero_image_url,
+
       })
       .eq("id", data.id);
 
