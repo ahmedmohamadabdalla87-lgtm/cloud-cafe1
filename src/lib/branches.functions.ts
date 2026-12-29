@@ -41,7 +41,10 @@ const branchFieldsSchema = z.object({
   theme_primary: optionalHex.default(null),
   theme_deep: optionalHex.default(null),
   theme_accent: optionalHex.default(null),
+  theme_bg: optionalHex.default(null),
+  hero_image_url: z.string().trim().max(600).optional().nullable().transform((v) => v || null),
 });
+
 
 export const listPublicBranches = createServerFn({ method: "GET" }).handler(async () => {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
