@@ -96,7 +96,8 @@ const TAB_GROUPS = [
 ] as const;
 
 type Tab = (typeof TAB_GROUPS)[number]["tabs"][number]["id"];
-const TABS = TAB_GROUPS.flatMap((g) => g.tabs);
+const TABS = TAB_GROUPS.flatMap((g) => g.tabs.map((t) => ({ id: t.id, label: t.label })));
+
 
 function AdminPage() {
   const [session, setSession] = useState<Session | null>(null);
