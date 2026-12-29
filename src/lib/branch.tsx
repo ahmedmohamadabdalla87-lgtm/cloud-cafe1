@@ -16,6 +16,8 @@ export type PublicBranch = {
   theme_primary?: string | null;
   theme_deep?: string | null;
   theme_accent?: string | null;
+    theme_bg?: string | null;
+  hero_image_url?: string | null;
 };
 
 type BranchCtx = {
