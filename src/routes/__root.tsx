@@ -20,6 +20,7 @@ import { CartProvider } from "@/lib/cart";
 import { FavoritesProvider } from "@/lib/favorites";
 import { SiteHeader } from "@/components/site/SiteHeader";
 import { SiteFooter } from "@/components/site/SiteFooter";
+import { BranchThemeSync, BranchWelcomeModal } from "@/components/site/BranchWelcomeModal";
 import { Toaster } from "@/components/ui/sonner";
 import { OfflineBanner } from "@/components/OfflineBanner";
 import { InstallPrompt } from "@/components/InstallPrompt";
@@ -149,6 +150,7 @@ function MainLayout() {
   if (isAdmin) {
     return (
       <>
+        <BranchThemeSync active={false} />
         <Outlet />
         <OfflineBanner />
         <Toaster position="top-center" richColors dir="rtl" />
@@ -158,6 +160,8 @@ function MainLayout() {
 
   return (
     <div className="flex min-h-screen flex-col">
+      <BranchThemeSync active={true} />
+      <BranchWelcomeModal />
       <SiteHeader />
       <main className="flex-1">
         <Outlet />
