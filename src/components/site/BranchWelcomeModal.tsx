@@ -16,42 +16,91 @@ export function BranchThemeSync({ active }: { active: boolean }) {
 
   useEffect(() => {
     const root = document.documentElement;
-    const clear = () => {
-      root.style.removeProperty("--sky");
-      root.style.removeProperty("--sky-soft");
-      root.style.removeProperty("--deep");
-      root.style.removeProperty("--primary");
-      root.style.removeProperty("--coffee");
-      root.style.removeProperty("--coffee-soft");
-    };
+    const vars = [
+      "--sky",
+      "--sky-soft",
+      "--deep",
+      "--primary",
+      "--coffee",
+      "--coffee-soft",
+      "--background",
+      "--muted",
+      "--secondary",
+      "--accent",
+      "--border",
+      "--ring",
+      "--gradient-sky",
+      "--gradient-deep",
+    ];
+    const clear = () => vars.forEach((v) => root.style.removeProperty(v));
 
     if (!active || !branch) {
       clear();
       return;
     }
 
-    if (branch.theme_primary) {
-      root.style.setProperty("--sky", branch.theme_primary);
-      root.style.setProperty("--sky-soft", `color-mix(in srgb, ${branch.theme_primary} 16%, white)`);
+    const p = branch.theme_primary;
+    const d = branch.theme_deep;
+    const a = branch.theme_accent;
+    const bg = branch.theme_bg;
+
+    if (p) {
+      root.style.setProperty("--sky", p);
+      root.style.setProperty("--sky-soft", `color-mix(in srgb, ${p} 16%, white)`);
+      root.style.setProperty("--secondary", `color-mix(in srgb, ${p} 16%, white)`);
+      root.style.setProperty("--ring", p);
     } else {
       root.style.removeProperty("--sky");
       root.style.removeProperty("--sky-soft");
+      root.style.removeProperty("--secondary");
+      root.style.removeProperty("--ring");
     }
 
-    if (branch.theme_deep) {
-      root.style.setProperty("--deep", branch.theme_deep);
-      root.style.setProperty("--primary", branch.theme_deep);
+    if (d) {
+      root.style.setProperty("--deep", d);
+      root.style.setProperty("--primary", d);
+      root.style.setProperty(
+        "--gradient-deep",
+        `linear-gradient(135deg, ${d} 0%, color-mix(in srgb, ${d} 78%, ${p || d}) 100%)`,
+      );
     } else {
       root.style.removeProperty("--deep");
       root.style.removeProperty("--primary");
+      root.style.removeProperty("--gradient-deep");
     }
 
-    if (branch.theme_accent) {
-      root.style.setProperty("--coffee", branch.theme_accent);
-      root.style.setProperty("--coffee-soft", `color-mix(in srgb, ${branch.theme_accent} 14%, white)`);
+    if (a) {
+      root.style.setProperty("--coffee", a);
+      root.style.setProperty("--coffee-soft", `color-mix(in srgb, ${a} 14%, white)`);
+      root.style.setProperty("--accent", `color-mix(in srgb, ${a} 14%, white)`);
     } else {
       root.style.removeProperty("--coffee");
       root.style.removeProperty("--coffee-soft");
+      root.style.removeProperty("--accent");
+    }
+
+    if (bg) {
+      root.style.setProperty("--background", bg);
+      root.style.setProperty("--muted", `color-mix(in srgb, ${bg} 92%, ${d || "#000000"})`);
+      root.style.setProperty("--border", `color-mix(in srgb, ${bg} 85%, ${d || "#000000"})`);
+      root.style.setProperty(
+        "--gradient-sky",
+        `linear-gradient(180deg, color-mix(in srgb, ${p || bg} 22%, ${bg}) 0%, ${bg} 100%)`,
+      );
+    } else if (p) {
+      const tintedBg = `color-mix(in srgb, ${p} 8%, white)`;
+      root.style.setProperty("--background", tintedBg);
+      root.style.setProperty("--muted", `color-mix(in srgb, ${p} 12%, white)`);
+      root.style.setProperty("--border", `color-mix(in srgb, ${p} 22%, white)`);
+      root.style.setProperty(
+        "--gradient-sky",
+        `linear-gradient(180deg, color-mix(in srgb, ${p} 24%, white) 0%, ${tintedBg} 100%)`,
+      );
+    } else {
+      root.style.removeProperty("--background");
+      root.style.removeProperty("--muted");
+      root.style.removeProperty("--border");
+      root.style.removeProperty("--gradient-sky");
     }
 
     return clear;
