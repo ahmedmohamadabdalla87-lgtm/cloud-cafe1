@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { ProductCard } from "@/components/site/ProductCard";
 import { SectionTitle } from "@/components/site/ui";
 import { ReviewsSection } from "@/components/site/ReviewsSection";
-import { DEFAULT_SETTINGS, productsQuery, settingsQuery } from "@/lib/site";
+import { useBranch } from "@/lib/branch";
+import { DEFAULT_SETTINGS, branchProductsQuery, settingsQuery } from "@/lib/site";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -24,16 +25,20 @@ export const Route = createFileRoute("/")({
 });
 
 function Index() {
+  const { branch, branchId } = useBranch();
   const { data: s = DEFAULT_SETTINGS } = useQuery(settingsQuery);
-  const { data: products = [] } = useQuery(productsQuery);
+  const { data: products = [] } = useQuery(branchProductsQuery(branchId));
   const popular = products.filter((p) => p.is_popular).slice(0, 3);
+  const coverImg = branch?.hero_image_url || heroImg;
+  const displayName = branch && !branch.is_main ? branch.name : s.name_ar;
+  const displayAddress = branch?.address || s.address;
 
   return (
     <>
       <section className="relative overflow-hidden">
         <img
-          src={heroImg}
-          alt="فنجان قهوة يتصاعد بخاره نحو السحاب"
+          src={coverImg}
+          alt={displayName}
           width={1600}
           height={1104}
           fetchPriority="high"
@@ -44,7 +49,7 @@ function Index() {
         <div className="container-site relative flex min-h-[78vh] items-center py-20">
           <div className="max-w-xl">
             <p className="font-latin text-2xl text-deep md:text-3xl">{s.name}</p>
-            <p className="mb-6 text-sm font-semibold text-coffee">{s.name_ar}</p>
+            <p className="mb-6 text-sm font-semibold text-coffee">{displayName}</p>
             <h1 className="text-5xl leading-tight font-bold text-deep md:text-7xl">{s.hero_title}</h1>
             <p className="mt-6 text-lg leading-relaxed text-foreground/80">{s.hero_description}</p>
             <div className="mt-9 flex flex-wrap gap-3">
@@ -73,7 +78,7 @@ function Index() {
           {[
             { icon: Coffee, t: "القهوة والمشروبات", d: "مشروبات تُحضَّر لتمنحك لحظة استراحة.", to: "/menu" as const },
             { icon: UtensilsCrossed, t: "الأطعمة والحلويات", d: "أطباق وحلويات ترافق مشروبك المفضل.", to: "/menu" as const },
-            { icon: MapPin, t: "موقعنا", d: "شارع النيل، أم درمان.", to: "/location" as const },
+            { icon: MapPin, t: "موقعنا", d: displayAddress || "شارع النيل، أم درمان.", to: "/location" as const },
           ].map(({ icon: Icon, t, d, to }) => (
             <Link key={t} to={to} className="group rounded-3xl border border-border bg-card p-7 shadow-soft transition hover:-translate-y-1 hover:shadow-float">
               <div className="mb-5 grid h-12 w-12 place-items-center rounded-2xl bg-sky-soft text-deep transition group-hover:bg-sky">
