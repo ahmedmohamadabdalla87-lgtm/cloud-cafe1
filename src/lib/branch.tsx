@@ -13,6 +13,9 @@ export type PublicBranch = {
   opening_hours: string;
   is_main: boolean;
   orders_enabled: boolean;
+  theme_primary?: string | null;
+  theme_deep?: string | null;
+  theme_accent?: string | null;
 };
 
 type BranchCtx = {
@@ -21,6 +24,8 @@ type BranchCtx = {
   branchId: string | null;
   setBranchId: (id: string) => void;
   isLoading: boolean;
+  needsChoice: boolean;
+  dismissChoice: () => void;
 };
 
 const STORAGE_KEY = "cloud-selected-branch";
@@ -30,6 +35,8 @@ const Context = createContext<BranchCtx>({
   branchId: null,
   setBranchId: () => {},
   isLoading: true,
+  needsChoice: false,
+  dismissChoice: () => {},
 });
 
 export function BranchProvider({ children }: { children: ReactNode }) {
@@ -42,6 +49,7 @@ export function BranchProvider({ children }: { children: ReactNode }) {
   });
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [needsChoice, setNeedsChoice] = useState(false);
 
   useEffect(() => {
     if (branches.length === 0) return;
@@ -52,22 +60,33 @@ export function BranchProvider({ children }: { children: ReactNode }) {
       if (matched) {
         setSelectedId(matched.id);
         localStorage.setItem(STORAGE_KEY, matched.id);
+        setNeedsChoice(false);
         return;
       }
     }
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved && branches.some((b) => b.id === saved)) {
       setSelectedId(saved);
+      setNeedsChoice(false);
       return;
     }
     const def = branches.find((b) => b.is_main) ?? branches[0];
     if (def) setSelectedId(def.id);
+    if (branches.length > 1) {
+      setNeedsChoice(true);
+    }
   }, [branches]);
 
   function setBranchId(id: string) {
     if (!branches.some((b) => b.id === id)) return;
     setSelectedId(id);
     localStorage.setItem(STORAGE_KEY, id);
+    setNeedsChoice(false);
+  }
+
+  function dismissChoice() {
+    if (selectedId) localStorage.setItem(STORAGE_KEY, selectedId);
+    setNeedsChoice(false);
   }
 
   const branch = useMemo(
@@ -83,6 +102,8 @@ export function BranchProvider({ children }: { children: ReactNode }) {
         branchId: branch?.id ?? null,
         setBranchId,
         isLoading,
+        needsChoice,
+        dismissChoice,
       }}
     >
       {children}
