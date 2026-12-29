@@ -46,26 +46,57 @@ export const Route = createFileRoute("/admin")({
   component: AdminPage,
 });
 
-const TABS = [
-  { id: "overview", label: "نظرة عامة", icon: BarChart3, perm: null },
-  { id: "branches", label: "إدارة الفروع", icon: Building2, perm: "branches" },
-  { id: "analytics", label: "التقارير والمبيعات", icon: TrendingUp, perm: "orders" },
-  { id: "orders", label: "الطلبات", icon: ShoppingCart, perm: "orders" },
-  { id: "receipts", label: "الإيصالات والمدفوعات", icon: Receipt, perm: "payments" },
-  { id: "products", label: "المنتجات", icon: UtensilsCrossed, perm: "products" },
-  { id: "kitchen", label: "المطبخ", icon: ChefHat, perm: "kitchen" },
-  { id: "categories", label: "التصنيفات", icon: Tags, perm: "products" },
-  { id: "discounts", label: "الخصومات والكوبونات", icon: Percent, perm: "discounts" },
-  { id: "tables", label: "الطاولات و QR", icon: QrCode, perm: "settings" },
-  { id: "banks", label: "الحسابات البنكية", icon: Landmark, perm: "banks" },
-  { id: "gallery", label: "معرض الصور", icon: Image, perm: "content" },
-  { id: "reviews", label: "التقييمات", icon: MessageSquareQuote, perm: "content" },
-  { id: "settings", label: "معلومات الكافيه والإعدادات", icon: Settings, perm: "settings" },
-  { id: "staff", label: "الموظفون والصلاحيات", icon: Users, perm: "staff" },
-  { id: "logs", label: "سجل النشاط", icon: History, perm: "logs" },
+const TAB_GROUPS = [
+  {
+    id: "main",
+    label: "الرئيسية",
+    tabs: [
+      { id: "overview", label: "نظرة عامة", icon: BarChart3, perm: null },
+      { id: "analytics", label: "التقارير والمبيعات", icon: TrendingUp, perm: "orders" },
+    ],
+  },
+  {
+    id: "orders",
+    label: "الطلبات والمدفوعات",
+    tabs: [
+      { id: "orders", label: "الطلبات", icon: ShoppingCart, perm: "orders" },
+      { id: "kitchen", label: "المطبخ", icon: ChefHat, perm: "kitchen" },
+      { id: "receipts", label: "الإيصالات والمدفوعات", icon: Receipt, perm: "payments" },
+      { id: "banks", label: "الحسابات البنكية", icon: Landmark, perm: "banks" },
+    ],
+  },
+  {
+    id: "menu",
+    label: "المنيو والعروض",
+    tabs: [
+      { id: "products", label: "المنتجات", icon: UtensilsCrossed, perm: "products" },
+      { id: "categories", label: "التصنيفات", icon: Tags, perm: "products" },
+      { id: "discounts", label: "الخصومات والكوبونات", icon: Percent, perm: "discounts" },
+    ],
+  },
+  {
+    id: "storefront",
+    label: "الواجهة والزبائن",
+    tabs: [
+      { id: "tables", label: "الطاولات و QR", icon: QrCode, perm: "settings" },
+      { id: "gallery", label: "معرض الصور", icon: Image, perm: "content" },
+      { id: "reviews", label: "التقييمات", icon: MessageSquareQuote, perm: "content" },
+    ],
+  },
+  {
+    id: "admin",
+    label: "الإدارة والفروع",
+    tabs: [
+      { id: "branches", label: "إدارة الفروع", icon: Building2, perm: "branches" },
+      { id: "staff", label: "الموظفون والصلاحيات", icon: Users, perm: "staff" },
+      { id: "settings", label: "معلومات الكافيه والإعدادات", icon: Settings, perm: "settings" },
+      { id: "logs", label: "سجل النشاط", icon: History, perm: "logs" },
+    ],
+  },
 ] as const;
 
-type Tab = (typeof TABS)[number]["id"];
+type Tab = (typeof TAB_GROUPS)[number]["tabs"][number]["id"];
+const TABS = TAB_GROUPS.flatMap((g) => g.tabs);
 
 function AdminPage() {
   const [session, setSession] = useState<Session | null>(null);
@@ -327,11 +358,20 @@ function Login() {
 }
 
 function Dashboard({ email, userId, perms, isOwner }: { email: string; userId: string; perms: string[]; isOwner: boolean }) {
-  const allowed = TABS.filter((t) => !t.perm || perms.includes("*") || perms.includes(t.perm));
+  const allowedGroups = TAB_GROUPS
+    .map((g) => ({
+      ...g,
+      tabs: g.tabs.filter((t) => !t.perm || perms.includes("*") || perms.includes(t.perm)),
+    }))
+    .filter((g) => g.tabs.length > 0);
+  const allowed = allowedGroups.flatMap((g) => g.tabs);
   const can = (p: string) => perms.includes("*") || perms.includes(p);
   const [tab, setTab] = useState<Tab>("overview");
   const [open, setOpen] = useState(false);
   const qc = useQueryClient();
+
+  const currentGroup = TAB_GROUPS.find((g) => g.tabs.some((t) => t.id === tab));
+  const currentTab = TABS.find((t) => t.id === tab);
 
   async function signOut() {
     await qc.cancelQueries();
@@ -340,18 +380,25 @@ function Dashboard({ email, userId, perms, isOwner }: { email: string; userId: s
   }
 
   const nav = (
-    <nav className="space-y-1">
-      {allowed.map(({ id, label, icon: Icon }) => (
-        <button
-          key={id}
-          onClick={() => { setTab(id); setOpen(false); }}
-          className={cn(
-            "flex w-full items-center gap-3 rounded-xl px-4 py-3 text-right text-sm font-medium transition",
-            tab === id ? "bg-sidebar-primary text-sidebar-primary-foreground" : "text-sidebar-foreground/80 hover:bg-sidebar-accent",
-          )}
-        >
-          <Icon className="h-4 w-4 shrink-0" /> {label}
-        </button>
+    <nav className="space-y-5">
+      {allowedGroups.map((group) => (
+        <div key={group.id} className="space-y-1">
+          <p className="px-4 pb-1 text-[11px] font-semibold text-sidebar-foreground/55">
+            {group.label}
+          </p>
+          {group.tabs.map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              onClick={() => { setTab(id); setOpen(false); }}
+              className={cn(
+                "flex w-full items-center gap-3 rounded-xl px-4 py-2.5 text-right text-sm font-medium transition",
+                tab === id ? "bg-sidebar-primary text-sidebar-primary-foreground" : "text-sidebar-foreground/80 hover:bg-sidebar-accent",
+              )}
+            >
+              <Icon className="h-4 w-4 shrink-0" /> {label}
+            </button>
+          ))}
+        </div>
       ))}
     </nav>
   );
@@ -384,7 +431,12 @@ function Dashboard({ email, userId, perms, isOwner }: { email: string; userId: s
       )}
 
       <main className="min-w-0 p-4 md:p-8">
-        <h1 className="mb-6 text-2xl font-bold text-deep md:text-3xl">{TABS.find((t) => t.id === tab)?.label}</h1>
+        <div className="mb-6">
+          {currentGroup && (
+            <p className="mb-1 text-xs font-medium text-muted-foreground">{currentGroup.label}</p>
+          )}
+          <h1 className="text-2xl font-bold text-deep md:text-3xl">{currentTab?.label}</h1>
+        </div>
         {tab === "overview" && <AdminOverview onGo={(t) => allowed.some((a) => a.id === t) && setTab(t as Tab)} canOrders={can("orders") || can("payments")} />}
         {tab === "branches" && <AdminBranches />}
         {tab === "analytics" && <AdminAnalytics />}
