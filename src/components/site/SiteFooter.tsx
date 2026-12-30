@@ -1,15 +1,18 @@
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { MapPin, Phone } from "lucide-react";
-import { DEFAULT_SETTINGS, settingsQuery, telLink } from "@/lib/site";
+import { useBranch } from "@/lib/branch";
+import { DEFAULT_SETTINGS, branchSettingsQuery, mergeBranchSettings, settingsQuery, telLink } from "@/lib/site";
 import { useLanguage } from "@/lib/language";
 import { Logo } from "./Logo";
 import { NAV } from "./SiteHeader";
 
 export function SiteFooter() {
-  const { data } = useQuery(settingsQuery);
+  const { branch, branchId } = useBranch();
+  const { data: baseSettings = DEFAULT_SETTINGS } = useQuery(settingsQuery);
+  const { data: branchSettings } = useQuery(branchSettingsQuery(branchId));
   const { t } = useLanguage();
-  const s = data ?? DEFAULT_SETTINGS;
+  const s = mergeBranchSettings(baseSettings, branchSettings, branch);
 
   return (
     <footer className="mt-24 bg-gradient-deep text-deep-foreground">
