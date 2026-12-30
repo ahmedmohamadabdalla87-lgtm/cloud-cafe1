@@ -69,7 +69,9 @@ function FavoritesPage() {
             <div className="mx-auto grid h-20 w-20 place-items-center rounded-full bg-red-50 text-red-500 dark:bg-red-950/30">
               <Heart className="h-10 w-10" />
             </div>
-            <h2 className="text-2xl font-bold text-deep dark:text-foreground">قائمة المفضلة فارغة</h2>
+            <h2 className="text-2xl font-bold text-deep dark:text-foreground">
+              {branch ? `قائمة المفضلة فارغة في ${branch.name}` : "قائمة المفضلة فارغة"}
+            </h2>
             <p className="text-muted-foreground text-sm">
               لم تقم بإضافة أي مشروب أو صنف إلى مفضلتك بعد. تصفح قائمتنا واضغط على رمز القلب لحفظ ما تحب!
             </p>
