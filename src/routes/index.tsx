@@ -7,7 +7,7 @@ import { ProductCard } from "@/components/site/ProductCard";
 import { SectionTitle } from "@/components/site/ui";
 import { ReviewsSection } from "@/components/site/ReviewsSection";
 import { useBranch } from "@/lib/branch";
-import { DEFAULT_SETTINGS, branchProductsQuery, settingsQuery } from "@/lib/site";
+import { DEFAULT_SETTINGS, branchProductsQuery, branchSettingsQuery, mergeBranchSettings, settingsQuery } from "@/lib/site";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -26,7 +26,9 @@ export const Route = createFileRoute("/")({
 
 function Index() {
   const { branch, branchId } = useBranch();
-  const { data: s = DEFAULT_SETTINGS } = useQuery(settingsQuery);
+  const { data: baseSettings = DEFAULT_SETTINGS } = useQuery(settingsQuery);
+  const { data: branchSettings } = useQuery(branchSettingsQuery(branchId));
+  const s = mergeBranchSettings(baseSettings, branchSettings, branch);
   const { data: products = [] } = useQuery(branchProductsQuery(branchId));
   const popular = products.filter((p) => p.is_popular);
   const coverImg = branch?.hero_image_url || heroImg;
