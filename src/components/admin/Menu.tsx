@@ -314,6 +314,9 @@ export function AdminProducts() {
               </AlertDialog>
             </div>
           )}
+        </div>
+      )}
+
 
       {!branchId || isLoading ? (
         <Loader2 className="mx-auto animate-spin text-sky" />
