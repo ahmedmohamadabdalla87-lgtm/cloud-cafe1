@@ -1,12 +1,24 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { ImagePlus, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
+import { ImagePlus, Loader2, Pencil, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ImagePlaceholder } from "@/components/site/ui";
@@ -51,6 +63,9 @@ export function AdminProducts() {
   });
   const [editing, setEditing] = useState<Partial<Product> | null>(null);
   const [q, setQ] = useState("");
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+
   const opts = useQuery({
     queryKey: ["admin", "options", branchId],
     enabled: !!branchId,
@@ -67,21 +82,61 @@ export function AdminProducts() {
   const needle = q.trim().toLowerCase();
   const shown = needle ? data.filter((p) => `${p.name} ${p.description}`.toLowerCase().includes(needle)) : data;
 
+  const existingIds = new Set(data.map((p) => p.id));
+  const validSelectedIds = selectedIds.filter((id) => existingIds.has(id));
+  const selectedSet = new Set(validSelectedIds);
+  const allShownSelected = shown.length > 0 && shown.every((p) => selectedSet.has(p.id));
+  const someShownSelected = shown.some((p) => selectedSet.has(p.id));
+
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ["admin"] });
     qc.invalidateQueries({ queryKey: ["products"] });
     qc.invalidateQueries({ queryKey: ["options"] });
   };
 
+  function toggleSelect(id: string, checked: boolean) {
+    setSelectedIds((prev) => {
+      if (checked) return prev.includes(id) ? prev : [...prev, id];
+      return prev.filter((x) => x !== id);
+    });
+  }
+
+  function toggleSelectAll(checked: boolean) {
+    const shownIds = shown.map((p) => p.id);
+    setSelectedIds((prev) => {
+      if (checked) return Array.from(new Set([...prev, ...shownIds]));
+      const drop = new Set(shownIds);
+      return prev.filter((id) => !drop.has(id));
+    });
+  }
+
   async function toggle(p: Product, field: "is_active" | "is_popular" | "is_available", v: boolean) {
     const { error } = await supabase.from("products").update({ [field]: v } as { is_active?: boolean }).eq("id", p.id);
     if (error) return toast.error("تعذر التحديث");
     refresh();
   }
+
   async function del(id: string) {
     const { error } = await supabase.from("products").delete().eq("id", id);
     if (error) return toast.error("تعذر الحذف");
+    setSelectedIds((prev) => prev.filter((x) => x !== id));
     toast.success("تم حذف المنتج");
+    refresh();
+  }
+
+  async function bulkDelete() {
+    if (!branchId || validSelectedIds.length === 0) return;
+    setBulkDeleting(true);
+    const { error } = await supabase
+      .from("products")
+      .delete()
+      .eq("branch_id", branchId)
+      .in("id", validSelectedIds);
+    setBulkDeleting(false);
+    if (error) return toast.error("تعذر حذف المنتجات المحددة");
+    const count = validSelectedIds.length;
+    setSelectedIds([]);
+    toast.success(`تم حذف ${count} ${count === 1 ? "منتج" : count === 2 ? "منتجين" : "منتجات"}`);
     refresh();
   }
 
@@ -94,8 +149,84 @@ export function AdminProducts() {
         </Button>
       }
     >
-      <BranchPicker value={branchId} onChange={(id) => { setBranchId(id); setEditing(null); }} />
+      <BranchPicker
+        value={branchId}
+        onChange={(id) => {
+          setBranchId(id);
+          setEditing(null);
+          setSelectedIds([]);
+        }}
+      />
       <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ابحث عن منتج..." className="mb-4 h-11" />
+
+      {branchId && !isLoading && shown.length > 0 && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-muted/40 px-4 py-2.5">
+          <label className="flex cursor-pointer items-center gap-2.5 text-sm font-medium text-deep">
+            <Checkbox
+              checked={allShownSelected ? true : someShownSelected ? "indeterminate" : false}
+              onCheckedChange={(v) => toggleSelectAll(v === true)}
+              aria-label="تحديد جميع المنتجات الظاهرة"
+            />
+            <span>تحديد الكل ({shown.length})</span>
+          </label>
+
+          {validSelectedIds.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold text-deep">
+                تم تحديد {validSelectedIds.length}
+              </span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="gap-1.5 text-xs"
+                onClick={() => setSelectedIds([])}
+                disabled={bulkDeleting}
+              >
+                <X className="h-3.5 w-3.5" />
+                إلغاء التحديد
+              </Button>
+              <AlertDialog>
+                <AlertDialogTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    size="sm"
+                    className="gap-1.5"
+                    disabled={bulkDeleting}
+                  >
+                    {bulkDeleting ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Trash2 className="h-3.5 w-3.5" />
+                    )}
+                    حذف المحدّد ({validSelectedIds.length})
+                  </Button>
+                </AlertDialogTrigger>
+                <AlertDialogContent dir="rtl">
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>تأكيد حذف المنتجات المحددة</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      سيتم حذف {validSelectedIds.length}{" "}
+                      {validSelectedIds.length === 1 ? "منتج" : validSelectedIds.length === 2 ? "منتجين" : "منتجات"} نهائياً من هذا الفرع فقط. لا يمكن التراجع عن هذا الإجراء.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter className="gap-2">
+                    <AlertDialogCancel>إلغاء</AlertDialogCancel>
+                    <AlertDialogAction
+                      onClick={bulkDelete}
+                      className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                    >
+                      حذف المحدّد
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+            </div>
+          )}
+        </div>
+      )}
+
       {!branchId || isLoading ? (
         <Loader2 className="mx-auto animate-spin text-sky" />
       ) : data.length === 0 ? (
@@ -106,9 +237,22 @@ export function AdminProducts() {
         <div className="grid gap-3">
           {shown.map((p) => {
             const po = (opts.data ?? []).filter((o) => o.product_id === p.id);
+            const isSelected = selectedSet.has(p.id);
             return (
-              <div key={p.id} className="grid gap-3 rounded-2xl border border-border p-3 md:grid-cols-[64px_1fr_auto] md:items-center">
-                {p.image_url ? <img src={p.image_url} alt="" className="h-16 w-16 rounded-xl object-cover" /> : <ImagePlaceholder label="" className="h-16 w-16" />}
+              <div
+                key={p.id}
+                className={`grid gap-3 rounded-2xl border p-3 transition md:grid-cols-[auto_64px_1fr_auto] md:items-center ${
+                  isSelected ? "border-sky bg-sky/5" : "border-border"
+                }`}
+              >
+                <div className="flex items-center gap-3 md:contents">
+                  <Checkbox
+                    checked={isSelected}
+                    onCheckedChange={(v) => toggleSelect(p.id, v === true)}
+                    aria-label={`تحديد ${p.name}`}
+                  />
+                  {p.image_url ? <img src={p.image_url} alt="" className="h-16 w-16 rounded-xl object-cover" /> : <ImagePlaceholder label="" className="h-16 w-16" />}
+                </div>
                 <div className="min-w-0">
                   <p className="font-semibold text-deep">
                     {p.name}{" "}
