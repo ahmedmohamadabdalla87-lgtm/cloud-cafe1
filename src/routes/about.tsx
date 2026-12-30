@@ -21,11 +21,14 @@ export const Route = createFileRoute("/about")({
 
 function About() {
   const { data: s = DEFAULT_SETTINGS } = useQuery(settingsQuery);
-  const text = s.about_text?.trim() || s.hero_description;
+  const { branch, branchId } = useBranch();
+  const { data: baseSettings = DEFAULT_SETTINGS } = useQuery(settingsQuery);
+  const { data: branchSettings } = useQuery(branchSettingsQuery(branchId));
+  const s = mergeBranchSettings(baseSettings, branchSettings, branch);
   return (
     <>
       <PageHero eyebrow="Cloud Café" title="عن كلاود" />
-      <section className="container-site grid gap-12 py-16 lg:grid-cols-[1.2fr_1fr]">
+      <PageHero eyebrow="Cloud Café" title={branch && !branch.is_main ? `عن ${branch.name}` : "عن كلاود"} />
         <div className="space-y-5 text-lg leading-loose text-foreground/85">
           {text.split("\n").filter(Boolean).map((p, i) => <p key={i}>{p}</p>)}
           {s.opening_hours && (
