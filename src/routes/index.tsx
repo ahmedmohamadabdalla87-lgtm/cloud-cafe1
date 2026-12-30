@@ -28,7 +28,7 @@ function Index() {
   const { branch, branchId } = useBranch();
   const { data: s = DEFAULT_SETTINGS } = useQuery(settingsQuery);
   const { data: products = [] } = useQuery(branchProductsQuery(branchId));
-  const popular = products.filter((p) => p.is_popular).slice(0, 3);
+  const popular = products.filter((p) => p.is_popular);
   const coverImg = branch?.hero_image_url || heroImg;
   const displayName = branch && !branch.is_main ? branch.name : s.name_ar;
   const displayAddress = branch?.address || s.address;
