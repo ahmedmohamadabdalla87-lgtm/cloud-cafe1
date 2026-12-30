@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { ImagePlus, Loader2, Pencil, Plus, Trash2, X } from "lucide-react";
+import { Ban, CheckCircle2, Eye, EyeOff, ImagePlus, Loader2, Pencil, Plus, Star, StarOff, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -65,6 +65,7 @@ export function AdminProducts() {
   const [q, setQ] = useState("");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkDeleting, setBulkDeleting] = useState(false);
+  const [bulkUpdating, setBulkUpdating] = useState(false);
 
   const opts = useQuery({
     queryKey: ["admin", "options", branchId],
@@ -139,6 +140,24 @@ export function AdminProducts() {
     toast.success(`تم حذف ${count} ${count === 1 ? "منتج" : count === 2 ? "منتجين" : "منتجات"}`);
     refresh();
   }
+    async function bulkUpdate(
+    field: "is_active" | "is_available" | "is_popular",
+    value: boolean,
+    label: string,
+  ) {
+    if (!branchId || validSelectedIds.length === 0) return;
+    setBulkUpdating(true);
+    const { error } = await supabase
+      .from("products")
+      .update({ [field]: value } as { is_active?: boolean })
+      .eq("branch_id", branchId)
+      .in("id", validSelectedIds);
+    setBulkUpdating(false);
+    if (error) return toast.error("تعذر تحديث المنتجات المحددة");
+    const count = validSelectedIds.length;
+    toast.success(`${label}: ${count} ${count === 1 ? "منتج" : count === 2 ? "منتجين" : "منتجات"}`);
+    refresh();
+  }
 
   return (
     <AdminCard
@@ -170,22 +189,93 @@ export function AdminProducts() {
             <span>تحديد الكل ({shown.length})</span>
           </label>
 
-          {validSelectedIds.length > 0 && (
+                    {validSelectedIds.length > 0 && (
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-semibold text-deep">
                 تم تحديد {validSelectedIds.length}
               </span>
+
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="gap-1.5 text-xs"
+                disabled={bulkDeleting || bulkUpdating}
+                onClick={() => bulkUpdate("is_active", true, "تم إظهار")}
+              >
+                <Eye className="h-3.5 w-3.5" />
+                إظهار
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="gap-1.5 text-xs"
+                disabled={bulkDeleting || bulkUpdating}
+                onClick={() => bulkUpdate("is_active", false, "تم إخفاء")}
+              >
+                <EyeOff className="h-3.5 w-3.5" />
+                إخفاء
+              </Button>
+
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="gap-1.5 text-xs"
+                disabled={bulkDeleting || bulkUpdating}
+                onClick={() => bulkUpdate("is_available", true, "تم تعيين متوفر")}
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                متوفر
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="gap-1.5 text-xs"
+                disabled={bulkDeleting || bulkUpdating}
+                onClick={() => bulkUpdate("is_available", false, "تم تعيين غير متوفر")}
+              >
+                <Ban className="h-3.5 w-3.5" />
+                غير متوفر
+              </Button>
+
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="gap-1.5 text-xs"
+                disabled={bulkDeleting || bulkUpdating}
+                onClick={() => bulkUpdate("is_popular", true, "تم تمييز")}
+              >
+                <Star className="h-3.5 w-3.5" />
+                مميزة
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="gap-1.5 text-xs"
+                disabled={bulkDeleting || bulkUpdating}
+                onClick={() => bulkUpdate("is_popular", false, "تم إلغاء تمييز")}
+              >
+                <StarOff className="h-3.5 w-3.5" />
+                إلغاء التمييز
+              </Button>
+
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
                 className="gap-1.5 text-xs"
                 onClick={() => setSelectedIds([])}
-                disabled={bulkDeleting}
+                disabled={bulkDeleting || bulkUpdating}
               >
                 <X className="h-3.5 w-3.5" />
                 إلغاء التحديد
               </Button>
+
               <AlertDialog>
                 <AlertDialogTrigger asChild>
                   <Button
@@ -193,7 +283,7 @@ export function AdminProducts() {
                     variant="destructive"
                     size="sm"
                     className="gap-1.5"
-                    disabled={bulkDeleting}
+                    disabled={bulkDeleting || bulkUpdating}
                   >
                     {bulkDeleting ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -224,8 +314,6 @@ export function AdminProducts() {
               </AlertDialog>
             </div>
           )}
-        </div>
-      )}
 
       {!branchId || isLoading ? (
         <Loader2 className="mx-auto animate-spin text-sky" />
