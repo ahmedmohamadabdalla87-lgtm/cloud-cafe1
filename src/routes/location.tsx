@@ -3,7 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { ExternalLink, MapPin } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageHero } from "@/components/site/ui";
-import { DEFAULT_SETTINGS, settingsQuery } from "@/lib/site";
+import { useBranch } from "@/lib/branch";
+import { DEFAULT_SETTINGS, branchSettingsQuery, mergeBranchSettings, settingsQuery } from "@/lib/site";
 
 export const Route = createFileRoute("/location")({
   head: () => ({
@@ -20,8 +21,11 @@ export const Route = createFileRoute("/location")({
 });
 
 function Location() {
-  const { data: s = DEFAULT_SETTINGS } = useQuery(settingsQuery);
-  const q = encodeURIComponent(`${s.plus_code}, Omdurman, Sudan`);
+  const { branch, branchId } = useBranch();
+  const { data: baseSettings = DEFAULT_SETTINGS } = useQuery(settingsQuery);
+  const { data: branchSettings } = useQuery(branchSettingsQuery(branchId));
+  const s = mergeBranchSettings(baseSettings, branchSettings, branch);
+  const q = encodeURIComponent(`${s.plus_code || s.address}, Sudan`);
   return (
     <>
       <PageHero title="موقعنا" />
