@@ -15,6 +15,7 @@ import {
   Palette,
   RotateCcw,
   Trash2,
+  ImagePlus,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -34,12 +35,13 @@ import {
   getBranchDeleteInfo,
   deleteBranch,
 } from "@/lib/branches.functions";
-import { AdminCard, F } from "./shared";
+import { AdminCard, F, uploadMedia } from "./shared";
 
 const DEFAULT_COLORS = {
   primary: "#74BEE8",
   deep: "#1E3A5F",
   accent: "#8A5A3B",
+  bg: "#F4FAFE",
 };
 
 interface BranchRow {
@@ -57,12 +59,16 @@ interface BranchRow {
   theme_primary?: string | null;
   theme_deep?: string | null;
   theme_accent?: string | null;
+  theme_bg?: string | null;
+  hero_image_url?: string | null;
 }
 
 type ThemeForm = {
   theme_primary: string | null;
   theme_deep: string | null;
   theme_accent: string | null;
+  theme_bg: string | null;
+  hero_image_url: string | null;
 };
 
 function BranchColorEditor({
@@ -74,24 +80,52 @@ function BranchColorEditor({
   onChange: (next: ThemeForm) => void;
   previewName: string;
 }) {
-  const hasCustom = Boolean(value.theme_primary || value.theme_deep || value.theme_accent);
+  const [uploading, setUploading] = useState(false);
+  const hasCustomColors = Boolean(
+    value.theme_primary || value.theme_deep || value.theme_accent || value.theme_bg,
+  );
   const p = value.theme_primary || DEFAULT_COLORS.primary;
   const d = value.theme_deep || DEFAULT_COLORS.deep;
   const a = value.theme_accent || DEFAULT_COLORS.accent;
+  const bg = value.theme_bg || DEFAULT_COLORS.bg;
+
+  async function handleHeroUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setUploading(true);
+    try {
+      const url = await uploadMedia(file, "branches");
+      onChange({ ...value, hero_image_url: url });
+      toast.success("تم رفع صورة غلاف الفرع");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "تعذر رفع الصورة");
+    } finally {
+      setUploading(false);
+    }
+  }
 
   return (
-    <div className="space-y-3 rounded-2xl border border-border/70 bg-muted/30 p-4">
+    <div className="space-y-4 rounded-2xl border border-border/70 bg-muted/30 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-sm font-semibold text-deep">
           <Palette className="h-4 w-4 text-sky" />
-          ألوان الفرع (اختياري)
+          ألوان وهوية الفرع (اختياري)
         </div>
-        {hasCustom && (
+        {hasCustomColors && (
           <Button
             type="button"
             variant="ghost"
             size="sm"
-            onClick={() => onChange({ theme_primary: null, theme_deep: null, theme_accent: null })}
+            onClick={() =>
+              onChange({
+                ...value,
+                theme_primary: null,
+                theme_deep: null,
+                theme_accent: null,
+                theme_bg: null,
+              })
+            }
             className="gap-1.5 text-xs"
           >
             <RotateCcw className="h-3.5 w-3.5" />
@@ -100,7 +134,7 @@ function BranchColorEditor({
         )}
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <label className="flex items-center justify-between gap-2 rounded-xl border border-border bg-card px-3 py-2 text-xs">
           <span>اللون الأساسي</span>
           <div className="flex items-center gap-2">
@@ -148,13 +182,82 @@ function BranchColorEditor({
             />
           </div>
         </label>
+
+        <label className="flex items-center justify-between gap-2 rounded-xl border border-border bg-card px-3 py-2 text-xs">
+          <span>لون الخلفية</span>
+          <div className="flex items-center gap-2">
+            <span className="font-mono text-[11px] text-muted-foreground" dir="ltr">
+              {value.theme_bg ?? "افتراضي"}
+            </span>
+            <input
+              type="color"
+              value={bg}
+              onChange={(e) => onChange({ ...value, theme_bg: e.target.value.toUpperCase() })}
+              className="h-7 w-9 cursor-pointer rounded border border-border bg-transparent p-0"
+              aria-label="لون خلفية الفرع"
+            />
+          </div>
+        </label>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-3 py-2.5">
+      <div className="space-y-2 rounded-xl border border-border bg-card p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs font-semibold text-deep">
+            <ImagePlus className="h-4 w-4 text-sky" />
+            صورة غلاف الصفحة الرئيسية للفرع (اختياري)
+          </div>
+          <div className="flex items-center gap-2">
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium hover:bg-muted">
+              {uploading ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <ImagePlus className="h-3.5 w-3.5" />
+              )}
+              {value.hero_image_url ? "تغيير الصورة" : "رفع صورة"}
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={handleHeroUpload}
+                disabled={uploading}
+                className="hidden"
+              />
+            </label>
+            {value.hero_image_url && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => onChange({ ...value, hero_image_url: null })}
+                className="gap-1 text-xs text-destructive hover:text-destructive"
+              >
+                <X className="h-3.5 w-3.5" />
+                إزالة
+              </Button>
+            )}
+          </div>
+        </div>
+        {value.hero_image_url ? (
+          <img
+            src={value.hero_image_url}
+            alt={`غلاف ${previewName || "الفرع"}`}
+            className="h-28 w-full rounded-lg border border-border object-cover"
+          />
+        ) : (
+          <p className="text-[11px] text-muted-foreground">
+            تُستخدم صورة الغلاف الرئيسية الافتراضية لـ Cloud Café عند عدم رفع صورة مخصصة.
+          </p>
+        )}
+      </div>
+
+      <div
+        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border px-3 py-2.5"
+        style={{ backgroundColor: bg }}
+      >
         <div className="flex items-center gap-2">
           <span className="h-4 w-4 rounded-full border border-border" style={{ backgroundColor: p }} />
           <span className="h-4 w-4 rounded-full border border-border" style={{ backgroundColor: d }} />
           <span className="h-4 w-4 rounded-full border border-border" style={{ backgroundColor: a }} />
+          <span className="h-4 w-4 rounded-full border border-border" style={{ backgroundColor: bg }} />
           <span className="text-xs font-semibold" style={{ color: d }}>
             معاينة: {previewName || "اسم الفرع"}
           </span>
@@ -193,6 +296,8 @@ export function AdminBranches() {
     theme_primary: null as string | null,
     theme_deep: null as string | null,
     theme_accent: null as string | null,
+    theme_bg: null as string | null,
+    hero_image_url: null as string | null,
   });
   const [creating, setCreating] = useState(false);
 
@@ -206,6 +311,8 @@ export function AdminBranches() {
     theme_primary: null as string | null,
     theme_deep: null as string | null,
     theme_accent: null as string | null,
+    theme_bg: null as string | null,
+    hero_image_url: null as string | null,
   });
   const [savingId, setSavingId] = useState<string | null>(null);
   const [copyingId, setCopyingId] = useState<string | null>(null);
@@ -259,6 +366,8 @@ export function AdminBranches() {
         theme_primary: null,
         theme_deep: null,
         theme_accent: null,
+        theme_bg: null,
+        hero_image_url: null,
       });
       qc.invalidateQueries({ queryKey: ["admin", "branches"] });
       qc.invalidateQueries({ queryKey: ["public", "branches"] });
@@ -293,6 +402,8 @@ export function AdminBranches() {
       theme_primary: b.theme_primary ?? null,
       theme_deep: b.theme_deep ?? null,
       theme_accent: b.theme_accent ?? null,
+      theme_bg: b.theme_bg ?? null,
+      hero_image_url: b.hero_image_url ?? null,
     });
   }
 
@@ -301,7 +412,7 @@ export function AdminBranches() {
     try {
       const res = await saveBranch({ data: { id, ...editForm } });
       if (!res.ok) return toast.error(res.error);
-      toast.success("تم حفظ بيانات وألوان الفرع");
+      toast.success("تم حفظ بيانات وهوية الفرع");
       setEditingId(null);
       qc.invalidateQueries({ queryKey: ["admin", "branches"] });
       qc.invalidateQueries({ queryKey: ["public", "branches"] });
@@ -453,6 +564,8 @@ export function AdminBranches() {
                 theme_primary: newForm.theme_primary,
                 theme_deep: newForm.theme_deep,
                 theme_accent: newForm.theme_accent,
+                theme_bg: newForm.theme_bg,
+                hero_image_url: newForm.hero_image_url,
               }}
               onChange={(next) => setNewForm((f) => ({ ...f, ...next }))}
               previewName={newForm.name}
@@ -489,6 +602,8 @@ export function AdminBranches() {
               const p = b.theme_primary || DEFAULT_COLORS.primary;
               const d = b.theme_deep || DEFAULT_COLORS.deep;
               const a = b.theme_accent || DEFAULT_COLORS.accent;
+              const bg = b.theme_bg || DEFAULT_COLORS.bg;
+              const hasCustomTheme = Boolean(b.theme_primary || b.theme_deep || b.theme_accent || b.theme_bg);
               return (
                 <div key={b.id} className="rounded-2xl border border-border bg-card p-4 space-y-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">
@@ -516,7 +631,9 @@ export function AdminBranches() {
                             <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: p }} />
                             <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: d }} />
                             <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: a }} />
-                            {b.theme_primary || b.theme_deep || b.theme_accent ? "ألوان مخصصة" : "الألوان الافتراضية"}
+                            <span className="h-2.5 w-2.5 rounded-full border border-border" style={{ backgroundColor: bg }} />
+                            {hasCustomTheme ? "ألوان مخصصة" : "الألوان الافتراضية"}
+                            {b.hero_image_url ? " • غلاف مخصص" : ""}
                           </span>
                         </div>
                         <div className="mt-2 space-y-1 text-xs text-muted-foreground">
@@ -629,6 +746,8 @@ export function AdminBranches() {
                           theme_primary: editForm.theme_primary,
                           theme_deep: editForm.theme_deep,
                           theme_accent: editForm.theme_accent,
+                          theme_bg: editForm.theme_bg,
+                          hero_image_url: editForm.hero_image_url,
                         }}
                         onChange={(next) => setEditForm((f) => ({ ...f, ...next }))}
                         previewName={editForm.name}
