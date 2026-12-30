@@ -3,7 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Coffee, MapPin, UtensilsCrossed } from "lucide-react";
 import { PageHero } from "@/components/site/ui";
 import { Button } from "@/components/ui/button";
-import { DEFAULT_SETTINGS, settingsQuery } from "@/lib/site";
+import { useBranch } from "@/lib/branch";
+import { DEFAULT_SETTINGS, branchSettingsQuery, mergeBranchSettings, settingsQuery } from "@/lib/site";
 
 export const Route = createFileRoute("/about")({
   head: () => ({
@@ -20,15 +21,15 @@ export const Route = createFileRoute("/about")({
 });
 
 function About() {
-  const { data: s = DEFAULT_SETTINGS } = useQuery(settingsQuery);
   const { branch, branchId } = useBranch();
   const { data: baseSettings = DEFAULT_SETTINGS } = useQuery(settingsQuery);
   const { data: branchSettings } = useQuery(branchSettingsQuery(branchId));
   const s = mergeBranchSettings(baseSettings, branchSettings, branch);
+  const text = s.about_text || s.description;
   return (
     <>
-      <PageHero eyebrow="Cloud Café" title="عن كلاود" />
       <PageHero eyebrow="Cloud Café" title={branch && !branch.is_main ? `عن ${branch.name}` : "عن كلاود"} />
+      <section className="container-site grid gap-10 py-12 lg:grid-cols-2">
         <div className="space-y-5 text-lg leading-loose text-foreground/85">
           {text.split("\n").filter(Boolean).map((p, i) => <p key={i}>{p}</p>)}
           {s.opening_hours && (
