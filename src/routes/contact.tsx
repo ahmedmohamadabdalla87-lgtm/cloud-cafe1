@@ -3,7 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { MessageCircle, Phone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageHero } from "@/components/site/ui";
-import { DEFAULT_SETTINGS, settingsQuery, telLink, whatsappLink } from "@/lib/site";
+import { useBranch } from "@/lib/branch";
+import { DEFAULT_SETTINGS, branchSettingsQuery, mergeBranchSettings, settingsQuery, telLink, whatsappLink } from "@/lib/site";
 
 export const Route = createFileRoute("/contact")({
   head: () => ({
@@ -20,7 +21,10 @@ export const Route = createFileRoute("/contact")({
 });
 
 function Contact() {
-  const { data: s = DEFAULT_SETTINGS } = useQuery(settingsQuery);
+  const { branch, branchId } = useBranch();
+  const { data: baseSettings = DEFAULT_SETTINGS } = useQuery(settingsQuery);
+  const { data: branchSettings } = useQuery(branchSettingsQuery(branchId));
+  const s = mergeBranchSettings(baseSettings, branchSettings, branch);
   const wa = s.whatsapp?.trim() || s.phone;
   const socials = [
     { k: "Instagram", v: s.instagram },
