@@ -77,6 +77,94 @@ export const settingsQuery = queryOptions({
   refetchOnReconnect: "always",
 });
 
+export type BranchSettings = {
+  branch_id: string;
+  hero_title: string;
+  hero_description: string;
+  about_text: string;
+  description: string;
+  plus_code: string;
+  maps_url: string;
+  instagram: string;
+  facebook: string;
+  tiktok: string;
+  currency: string;
+  logo_url: string | null;
+  rating: number | null;
+  reviews_count: number | null;
+  whatsapp: string;
+  updated_at?: string;
+};
+
+export type BranchInfoLike = {
+  name: string;
+  is_main: boolean;
+  address: string | null;
+  phone: string | null;
+  opening_hours: string | null;
+  orders_enabled?: boolean;
+};
+
+export function branchSettingsQuery(branchId: string | null) {
+  return queryOptions({
+    queryKey: ["branch-settings", branchId ?? "none"],
+    enabled: !!branchId,
+    queryFn: async () => {
+      if (!branchId) return null;
+      try {
+        const { data, error } = await (supabase.from("branch_settings" as any) as any)
+          .select("*")
+          .eq("branch_id", branchId)
+          .maybeSingle();
+        if (error) throw error;
+        const res = (data ?? null) as BranchSettings | null;
+        if (res) setLocalCache(`branch_settings_${branchId}`, res);
+        return res;
+      } catch {
+        return getLocalCache<BranchSettings | null>(`branch_settings_${branchId}`, null);
+      }
+    },
+    staleTime: 60_000,
+    refetchInterval: 15_000,
+    refetchOnWindowFocus: "always",
+    refetchOnReconnect: "always",
+  });
+}
+
+export function mergeBranchSettings(
+  base: Settings,
+  bs: BranchSettings | null | undefined,
+  branch?: BranchInfoLike | null,
+): Settings {
+  const pick = (v: string | null | undefined, fallback: string) =>
+    v && v.trim() ? v : fallback;
+  return {
+    ...base,
+    name_ar: branch && !branch.is_main && branch.name?.trim() ? branch.name : base.name_ar,
+    address: pick(branch?.address, base.address),
+    phone: pick(branch?.phone, base.phone),
+    opening_hours: pick(branch?.opening_hours, base.opening_hours),
+    orders_enabled: typeof branch?.orders_enabled === "boolean" ? branch.orders_enabled : base.orders_enabled,
+    hero_title: pick(bs?.hero_title, base.hero_title),
+    hero_description: pick(bs?.hero_description, base.hero_description),
+    about_text: pick(bs?.about_text, base.about_text),
+    description: pick(bs?.description, base.description),
+    plus_code: pick(bs?.plus_code, base.plus_code),
+    maps_url: pick(bs?.maps_url, base.maps_url),
+    instagram: pick(bs?.instagram, base.instagram),
+    facebook: pick(bs?.facebook, base.facebook),
+    tiktok: pick(bs?.tiktok, base.tiktok),
+    currency: pick(bs?.currency, base.currency),
+    whatsapp: pick(bs?.whatsapp, branch && !branch.is_main ? "" : base.whatsapp),
+    logo_url: bs?.logo_url ?? base.logo_url,
+    rating: bs?.rating !== null && bs?.rating !== undefined ? Number(bs.rating) : base.rating,
+    reviews_count:
+      bs?.reviews_count !== null && bs?.reviews_count !== undefined
+        ? Number(bs.reviews_count)
+        : base.reviews_count,
+  };
+}
+
 export function branchCategoriesQuery(branchId: string | null) {
   return queryOptions({
     queryKey: ["categories", branchId ?? "default"],
