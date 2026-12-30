@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Heart, Loader2, UtensilsCrossed } from "lucide-react";
 import { useFavorites } from "@/lib/favorites";
+import { useBranch } from "@/lib/branch";
 import { supabase } from "@/integrations/supabase/client";
 import { DEFAULT_SETTINGS, settingsQuery, type Product, type ProductOption } from "@/lib/site";
 import { ProductCard } from "@/components/site/ProductCard";
@@ -24,15 +25,25 @@ export const Route = createFileRoute("/favorites")({
 
 function FavoritesPage() {
   const { favorites } = useFavorites();
+  const { branch, branchId } = useBranch();
   const { data: s = DEFAULT_SETTINGS } = useQuery(settingsQuery);
 
-  const { data: products = [], isLoading } = useQuery({
-    queryKey: ["products", "favorites", favorites],
-    enabled: favorites.length > 0,
+   const { data: products = [], isLoading } = useQuery({
+    queryKey: ["products", "favorites", branchId, favorites],
+    enabled: favorites.length > 0 && !!branchId,
     queryFn: async () => {
       const [prods, opts] = await Promise.all([
-        supabase.from("products").select("*").in("id", favorites),
-        supabase.from("product_options").select("*").in("product_id", favorites).eq("is_active", true),
+        supabase
+          .from("products")
+          .select("*")
+          .eq("branch_id", branchId!)
+          .in("id", favorites),
+        supabase
+          .from("product_options")
+          .select("*")
+          .eq("branch_id", branchId!)
+          .in("product_id", favorites)
+          .eq("is_active", true),
       ]);
       if (prods.error) throw prods.error;
       const optsMap: Record<string, ProductOption[]> = {};
@@ -53,7 +64,7 @@ function FavoritesPage() {
       </PageHero>
 
       <main className="container-site py-12">
-        {favorites.length === 0 ? (
+          {favorites.length === 0 || (!isLoading && products.length === 0) ? (
           <div className="mx-auto max-w-md text-center py-12 space-y-4">
             <div className="mx-auto grid h-20 w-20 place-items-center rounded-full bg-red-50 text-red-500 dark:bg-red-950/30">
               <Heart className="h-10 w-10" />
