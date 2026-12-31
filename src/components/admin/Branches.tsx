@@ -16,6 +16,7 @@ import {
   RotateCcw,
   Trash2,
   ImagePlus,
+  QrCode,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -36,6 +37,7 @@ import {
   deleteBranch,
 } from "@/lib/branches.functions";
 import { AdminCard, F, uploadMedia } from "./shared";
+import { BranchQRModal } from "./BranchQRModal";
 
 const DEFAULT_COLORS = {
   primary: "#74BEE8",
@@ -321,6 +323,7 @@ export function AdminBranches() {
   const [deleteInfo, setDeleteInfo] = useState<{ orders: number; staff: number; products: number } | null>(null);
   const [loadingDeleteInfo, setLoadingDeleteInfo] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [qrTarget, setQrTarget] = useState<BranchRow | null>(null);
 
   const { data, isLoading } = useQuery({
     queryKey: ["admin", "branches"],
@@ -383,7 +386,7 @@ export function AdminBranches() {
     try {
       const res = await copyMenu({ data: { branch_id: branchId } });
       if (!res.ok) return toast.error(res.error);
-      toast.success(`تم نسخ المنيو بنجاح (${res.result?.categories ?? 0} تصنيف، ${res.result?.products ?? 0} منتج)`);
+      toast.success(`تم نسخ المنيو بنجاح (${res.result?.categories ?? 0} تصنيف، ${res.result?.products ?? 0} منتج، ${res.result?.options ?? 0} خيار)`);
     } catch {
       toast.error("تعذر نسخ المنيو");
     } finally {
@@ -681,6 +684,14 @@ export function AdminBranches() {
                           نسخ المنيو
                         </Button>
                       )}
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setQrTarget(b)}
+                        className="gap-1.5"
+                      >
+                        <QrCode className="h-3.5 w-3.5" /> QR الفرع
+                      </Button>
                       {canEdit && !isEditing && (
                         <Button variant="outline" size="sm" onClick={() => startEdit(b)} className="gap-1.5">
                           <Pencil className="h-3.5 w-3.5" /> تعديل
@@ -839,6 +850,8 @@ export function AdminBranches() {
           </div>
         </div>
       )}
+
+      {qrTarget && <BranchQRModal branch={qrTarget} onClose={() => setQrTarget(null)} />}
     </div>
   );
 }
