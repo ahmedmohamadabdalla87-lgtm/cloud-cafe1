@@ -45,7 +45,6 @@ const branchFieldsSchema = z.object({
   hero_image_url: z.string().trim().max(600).optional().nullable().transform((v) => v || null),
 });
 
-
 export const listPublicBranches = createServerFn({ method: "GET" }).handler(async () => {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const { data, error } = await supabaseAdmin
@@ -194,10 +193,9 @@ export const updateBranch = createServerFn({ method: "POST" })
         theme_primary: data.theme_primary,
         theme_deep: data.theme_deep,
         theme_accent: data.theme_accent,
-        updated_at: new Date().toISOString(),   
+        updated_at: new Date().toISOString(),
         theme_bg: data.theme_bg,
         hero_image_url: data.hero_image_url,
-
       })
       .eq("id", data.id);
 
@@ -304,7 +302,6 @@ export const assignBranchManager = createServerFn({ method: "POST" })
     return { ok: true as const };
   });
 
-
 export const getBranchDeleteInfo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
@@ -344,63 +341,14 @@ export const deleteBranch = createServerFn({ method: "POST" })
     if (!access.isOwner) return { ok: false as const, error: "حذف الفروع متاح للمالك فقط" };
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: branch } = await supabaseAdmin
-      .from("branches")
-      .select("id, name, code, is_main")
-      .eq("id", data.id)
-      .maybeSingle();
-
-    if (!branch) return { ok: false as const, error: "الفرع غير موجود" };
-    if (branch.is_main) return { ok: false as const, error: "لا يمكن حذف الفرع الرئيسي" };
-
-    const [ordersRes, staffRes] = await Promise.all([
-      supabaseAdmin.from("orders").select("id", { count: "exact", head: true }).eq("branch_id", data.id),
-      supabaseAdmin.from("staff").select("user_id", { count: "exact", head: true }).eq("branch_id", data.id),
-    ]);
-
-    const ordersCount = ordersRes.count ?? 0;
-    const staffCount = staffRes.count ?? 0;
-    if (ordersCount > 0 || staffCount > 0) {
-      return {
-        ok: false as const,
-        error: `لا يمكن حذف هذا الفرع لوجود ${ordersCount} طلب و ${staffCount} موظف مرتبطين به. أوقف الفرع أو انقل الموظفين أولاً.`,
-      };
-    }
-
-    const { data: branchProducts } = await supabaseAdmin
-      .from("products")
-      .select("id")
-      .eq("branch_id", data.id);
-    const productIds = (branchProducts ?? []).map((p: { id: string }) => p.id);
-
-    if (productIds.length > 0) {
-      await supabaseAdmin.from("product_options").delete().in("product_id", productIds);
-    }
-
-    await supabaseAdmin.from("product_options").delete().eq("branch_id", data.id);
-    await supabaseAdmin.from("products").delete().eq("branch_id", data.id);
-    await supabaseAdmin.from("categories").delete().eq("branch_id", data.id);
-    await supabaseAdmin.from("bank_accounts").delete().eq("branch_id", data.id);
-    await supabaseAdmin.from("promo_codes").delete().eq("branch_id", data.id);
-    await supabaseAdmin.from("cafe_tables").delete().eq("branch_id", data.id);
-    await supabaseAdmin.from("gallery").delete().eq("branch_id", data.id);
-    await supabaseAdmin.from("reviews").delete().eq("branch_id", data.id);
-    await supabaseAdmin.from("branch_invite_codes").delete().eq("branch_id", data.id);
-    await supabaseAdmin.from("branch_settings").delete().eq("branch_id", data.id);
-    await supabaseAdmin.from("activity_log").update({ branch_id: null }).eq("branch_id", data.id);
-
-    const { error } = await supabaseAdmin.from("branches").delete().eq("id", data.id);
-    if (error) return { ok: false as const, error: "تعذر حذف الفرع" };
-
-    await supabaseAdmin.from("activity_log").insert({
-      actor_id: context.userId,
-      actor_email: (context.claims as any)?.email ?? null,
-      action: "حذف فرع",
-      entity: "branches",
-      entity_id: data.id,
-      branch_id: null,
-      details: { name: branch.name, code: branch.code },
+    const { data: res, error } = await supabaseAdmin.rpc("delete_branch_atomic", {
+      _branch_id: data.id,
+      _actor_id: context.userId,
+      _actor_email: (context.claims as any)?.email ?? null,
     });
+
+    if (error) return { ok: false as const, error: error.message || "تعذر حذف الفرع" };
+    if (!res?.ok) return { ok: false as const, error: res?.error || "تعذر حذف الفرع" };
 
     return { ok: true as const };
   });
