@@ -291,55 +291,19 @@ export const assignBranchManager = createServerFn({ method: "POST" })
     if (!access.isOwner) return { ok: false as const, error: "تعيين مدير الفرع متاح للمالك فقط" };
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: branch } = await supabaseAdmin
-      .from("branches")
-      .select("id, name")
-      .eq("id", data.branch_id)
-      .maybeSingle();
-    if (!branch) return { ok: false as const, error: "الفرع غير موجود" };
-
-    if (data.manager_user_id) {
-      const { data: st } = await supabaseAdmin
-        .from("staff")
-        .select("user_id, email, is_active")
-        .eq("user_id", data.manager_user_id)
-        .maybeSingle();
-      if (!st || !st.is_active) {
-        return { ok: false as const, error: "الموظف غير موجود أو غير مفعّل" };
-      }
-
-      const { error: staffErr } = await supabaseAdmin
-        .from("staff")
-        .update({ branch_id: data.branch_id, role: "branch_manager" })
-        .eq("user_id", data.manager_user_id);
-      if (staffErr) return { ok: false as const, error: "تعذر تحديث بيانات المدير" };
-
-      const managerPerms = ["orders", "kitchen", "payments", "staff", "products", "discounts", "banks", "content", "settings", "logs"];
-      await supabaseAdmin.from("staff_permissions").delete().eq("user_id", data.manager_user_id);
-      await supabaseAdmin
-        .from("staff_permissions")
-        .insert(managerPerms.map((p) => ({ user_id: data.manager_user_id!, permission: p })));
-    }
-
-    const { error } = await supabaseAdmin
-      .from("branches")
-      .update({ manager_user_id: data.manager_user_id, updated_at: new Date().toISOString() })
-      .eq("id", data.branch_id);
-
-    if (error) return { ok: false as const, error: "تعذر تعيين مدير الفرع" };
-
-    await supabaseAdmin.from("activity_log").insert({
-      actor_id: context.userId,
-      actor_email: (context.claims as any)?.email ?? null,
-      action: "تعيين مدير فرع",
-      entity: "branches",
-      entity_id: data.branch_id,
-      branch_id: data.branch_id,
-      details: { branch: branch.name, manager_user_id: data.manager_user_id },
+    const { data: res, error } = await supabaseAdmin.rpc("assign_branch_manager_atomic", {
+      _branch_id: data.branch_id,
+      _manager_user_id: data.manager_user_id,
+      _actor_id: context.userId,
+      _actor_email: (context.claims as any)?.email ?? null,
     });
+
+    if (error) return { ok: false as const, error: error.message || "تعذر تحديث مدير الفرع" };
+    if (!res?.ok) return { ok: false as const, error: res?.error || "تعذر تحديث مدير الفرع" };
 
     return { ok: true as const };
   });
+
 
 export const getBranchDeleteInfo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
