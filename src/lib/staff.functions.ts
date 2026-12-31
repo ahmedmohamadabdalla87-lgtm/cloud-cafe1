@@ -1,4 +1,3 @@
-
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { staffTargetError, inviteCodeMatches } from "./staff-security";
@@ -147,6 +146,22 @@ export const updateStaff = createServerFn({ method: "POST" })
 
     const { error } = await supabaseAdmin.from("staff").update(patch).eq("user_id", data.user_id);
     if (error) return { ok: false as const, error: "تعذر الحفظ" };
+
+    const nextBranchId = (patch.branch_id as string | null | undefined) ?? target.branch_id;
+    const lostManagerStatus = !data.is_active || data.role !== "branch_manager";
+    if (lostManagerStatus || nextBranchId !== target.branch_id) {
+      await supabaseAdmin
+        .from("branches")
+        .update({ manager_user_id: null, updated_at: new Date().toISOString() })
+        .eq("manager_user_id", data.user_id)
+        .neq(
+          "id",
+          lostManagerStatus
+            ? "00000000-0000-0000-0000-000000000000"
+            : (nextBranchId ?? "00000000-0000-0000-0000-000000000000"),
+        );
+    }
+
     await supabaseAdmin.from("staff_permissions").delete().eq("user_id", data.user_id);
     if (data.permissions.length)
       await supabaseAdmin.from("staff_permissions").insert(data.permissions.map((p) => ({ user_id: data.user_id, permission: p })));
@@ -226,6 +241,11 @@ export const deleteStaff = createServerFn({ method: "POST" })
     }
     const targetError = staffTargetError("delete", context.userId, data.user_id, !!s, !!targetAdmins?.length);
     if (targetError) return { ok: false as const, error: targetError };
+
+    await supabaseAdmin
+      .from("branches")
+      .update({ manager_user_id: null, updated_at: new Date().toISOString() })
+      .eq("manager_user_id", data.user_id);
 
     await supabaseAdmin.from("staff_permissions").delete().eq("user_id", data.user_id);
     await supabaseAdmin.from("user_roles").delete().eq("user_id", data.user_id);
