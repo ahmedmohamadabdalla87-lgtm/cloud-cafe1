@@ -34,12 +34,12 @@ export default defineConfig({
               urlPattern: ({ request, url }) =>
                 request.mode === "navigate" && !url.pathname.startsWith("/~oauth") && !url.pathname.startsWith("/admin"),
               handler: "NetworkFirst",
-              options: { cacheName: "pages", networkTimeoutSeconds: 4, expiration: { maxEntries: 30 } },
+              options: { cacheName: "pages", networkTimeoutSeconds: 8, expiration: { maxEntries: 30 } },
             },
             {
               urlPattern: ({ url, request }) => request.method === "GET" && url.pathname.startsWith("/rest/v1/"),
               handler: "NetworkFirst",
-              options: { cacheName: "menu-data", networkTimeoutSeconds: 4, expiration: { maxEntries: 60 } },
+              options: { cacheName: "menu-data", networkTimeoutSeconds: 8, expiration: { maxEntries: 60 } },
             },
             {
               urlPattern: ({ url }) => url.pathname.startsWith("/storage/v1/object/public/"),
