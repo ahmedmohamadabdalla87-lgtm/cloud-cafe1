@@ -34,10 +34,12 @@ export function BranchThemeSync({ active }: { active: boolean }) {
     ];
     const clear = () => vars.forEach((v) => root.style.removeProperty(v));
 
-    if (!active || !branch) {
+       if (!active) {
       clear();
       return;
     }
+    if (!branch) return;
+
 
     const p = branch.theme_primary;
     const d = branch.theme_deep;
