@@ -1,44 +1,33 @@
+import { useState } from "react";
+import { BranchPicker } from "./BranchPicker";
+import { fetchBranchReport } from "@/lib/branch-report";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { formatPrice, ORDER_STATUS_LABELS, type OrderStatus } from "@/lib/site";
 
 export function AdminOverview({ onGo, canOrders = true }: { onGo: (t: string) => void; canOrders?: boolean }) {
+  const [branchId, setBranchId] = useState("");
+  const today = new Date(); today.setHours(0, 0, 0, 0);
   const stats = useQuery({
-    queryKey: ["admin", "overview", "status"],
-    enabled: canOrders,
-    queryFn: async () => {
-      const [all, latest] = await Promise.all([
-        supabase.from("orders").select("status").limit(5000),
-        supabase.from("orders").select("id,order_number,customer_name,total,status,created_at").order("created_at", { ascending: false }).limit(8),
-      ]);
-      const counts: Partial<Record<OrderStatus, number>> = {};
-      for (const o of all.data ?? []) counts[o.status] = (counts[o.status] ?? 0) + 1;
-      return { counts, latest: latest.data ?? [] };
-    },
+    queryKey: ["admin", "overview", "status", branchId, today.toISOString()],
+    enabled: canOrders && Boolean(branchId),
+    queryFn: () => fetchBranchReport(branchId, today.toISOString()),
     refetchInterval: 30_000,
   });
-  const { data } = useQuery({
-    queryKey: ["admin", "overview"],
+  const setup = useQuery({
+    queryKey: ["admin", "overview", "setup", branchId],
+    enabled: Boolean(branchId) && branchId !== "legacy",
     queryFn: async () => {
-      const today = new Date(); today.setHours(0, 0, 0, 0);
-      const [orders, pending, products, banks] = await Promise.all([
-        supabase.from("orders").select("total,status,payment_status,created_at").gte("created_at", today.toISOString()),
-        supabase.from("payment_receipts").select("id", { count: "exact", head: true }).eq("status", "pending_review"),
-        supabase.from("products").select("id", { count: "exact", head: true }),
-        supabase.from("bank_accounts").select("id", { count: "exact", head: true }).eq("is_active", true),
+      const [products, banks] = await Promise.all([
+        supabase.from("products").select("id", { count: "exact", head: true }).eq("branch_id", branchId),
+        supabase.from("bank_accounts").select("id", { count: "exact", head: true }).eq("branch_id", branchId).eq("is_active", true),
       ]);
-      const o = orders.data ?? [];
-      return {
-        todayOrders: o.length,
-        todayRevenue: o.filter((x) => x.payment_status === "confirmed").reduce((s, x) => s + Number(x.total), 0),
-        active: o.filter((x) => ["payment_confirmed", "preparing", "ready"].includes(x.status)).length,
-        pending: pending.count ?? 0,
-        products: products.count ?? 0,
-        banks: banks.count ?? 0,
-      };
+      if (products.error) throw products.error;
+      if (banks.error) throw banks.error;
+      return { products: products.count ?? 0, banks: banks.count ?? 0 };
     },
-    refetchInterval: 30_000,
   });
+  const data = stats.data ? { ...stats.data, todayOrders: stats.data.totalOrdersCount, products: setup.data?.products ?? 0, banks: setup.data?.banks ?? 0 } : undefined;
   const cards = [
     { l: "طلبات اليوم", v: data?.todayOrders ?? "—", t: "orders" },
     { l: "إيرادات مؤكدة اليوم", v: data ? formatPrice(data.todayRevenue) : "—", t: "orders" },
@@ -47,6 +36,8 @@ export function AdminOverview({ onGo, canOrders = true }: { onGo: (t: string) =>
   ];
   return (
     <div className="space-y-6">
+      <BranchPicker value={branchId} onChange={setBranchId} includeLegacy />
+      {stats.isError || setup.isError ? <p className="text-destructive">تعذر تحميل بيانات الفرع</p> : null}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {cards.map((c) => (
           <button key={c.l} onClick={() => onGo(c.t)} className="rounded-3xl border border-border bg-card p-6 text-right shadow-soft transition hover:-translate-y-0.5">
@@ -80,7 +71,7 @@ export function AdminOverview({ onGo, canOrders = true }: { onGo: (t: string) =>
           </div>
         </div>
       )}
-      {data && (data.products === 0 || data.banks === 0) && (
+      {data && setup.data && branchId !== "legacy" && (data.products === 0 || data.banks === 0) && (
         <div className="rounded-3xl border border-warning/40 bg-warning/10 p-6">
           <h2 className="font-bold text-deep">إعدادات مطلوبة قبل استقبال الطلبات</h2>
           <ul className="mt-3 list-inside list-disc space-y-1 text-sm">

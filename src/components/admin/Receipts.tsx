@@ -10,6 +10,7 @@ import { StatusBadge } from "@/components/site/ui";
 import { formatPrice, PAYMENT_STATUS_LABELS } from "@/lib/site";
 import { AdminCard } from "./shared";
 import { Input } from "@/components/ui/input";
+import { BranchPicker } from "./BranchPicker";
 import { normalizeTransactionReference } from "@/lib/receipt-identity";
 
 type Row = {
@@ -19,11 +20,13 @@ type Row = {
   transaction_reference: string | null; file_sha256: string | null;
 };
 
-function useReceipts(filter: { orderId?: string; pendingOnly?: boolean; reference?: string }) {
+function useReceipts(filter: { orderId?: string; pendingOnly?: boolean; reference?: string; branchId?: string }) {
   return useQuery({
     queryKey: ["admin", "receipts", filter],
+    enabled: Boolean(filter.orderId || filter.branchId),
     queryFn: async () => {
-      let q = supabase.from("payment_receipts").select("*, orders(order_number,total)").order("created_at", { ascending: false }).limit(200);
+      let q = supabase.from("payment_receipts").select("*, orders!inner(order_number,total,branch_id)").order("created_at", { ascending: false }).limit(200);
+      if (filter.branchId) q = filter.branchId === "legacy" ? q.is("orders.branch_id", null) : q.eq("orders.branch_id", filter.branchId);
       if (filter.orderId) q = q.eq("order_id", filter.orderId);
       if (filter.pendingOnly) q = q.eq("status", "pending_review");
       if (filter.reference) q = q.eq("transaction_reference", normalizeTransactionReference(filter.reference));
@@ -35,14 +38,16 @@ function useReceipts(filter: { orderId?: string; pendingOnly?: boolean; referenc
 }
 
 export function AdminReceipts() {
+  const [branchId, setBranchId] = useState("");
   const [pendingOnly, setPendingOnly] = useState(true);
   const [reference, setReference] = useState("");
-  const { data = [], isLoading, isError } = useReceipts({ pendingOnly, reference });
+  const { data = [], isLoading, isError } = useReceipts({ pendingOnly, reference, branchId });
   return (
     <AdminCard
       title="الإيصالات"
       action={<div className="flex flex-wrap gap-2"><Input aria-label="بحث برقم العملية" placeholder="بحث برقم العملية" value={reference} onChange={(e) => setReference(e.target.value)} className="w-56" /><Button variant="outline" size="sm" onClick={() => setPendingOnly(!pendingOnly)}>{pendingOnly ? "عرض الكل" : "قيد المراجعة فقط"}</Button></div>}
     >
+      <BranchPicker value={branchId} onChange={setBranchId} includeLegacy />
       {isLoading ? <Loader2 className="mx-auto animate-spin text-sky" /> : isError ? <p className="text-destructive">تعذر تحميل الإيصالات</p> : <Rows rows={data} />}
     </AdminCard>
   );
@@ -65,6 +70,16 @@ function Rows({ rows }: { rows: Row[] }) {
   const [rejecting, setRejecting] = useState<Row | null>(null);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
+  const { data: canReview = false } = useQuery({
+    queryKey: ["admin", "can-review-payments"],
+    queryFn: async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return false;
+      const { data, error } = await supabase.rpc("has_permission", { _uid: user.id, _perm: "payments" });
+      if (error) throw error;
+      return Boolean(data);
+    },
+  });
 
   if (rows.length === 0) return <p className="py-6 text-center text-sm text-muted-foreground">لا توجد إيصالات.</p>;
 
@@ -76,11 +91,9 @@ function Rows({ rows }: { rows: Row[] }) {
 
   async function confirm(r: Row) {
     setBusy(true);
-    const a = await supabase.from("payment_receipts").update({ status: "confirmed", reviewed_at: new Date().toISOString(), rejection_reason: null }).eq("id", r.id);
-    if (a.error) { setBusy(false); return toast.error("تعذر تأكيد الدفع"); }
-    const b = await supabase.from("orders").update({ payment_status: "confirmed", status: "payment_confirmed", rejection_reason: null }).eq("id", r.order_id);
+    const { error } = await supabase.rpc("review_receipt_atomic", { _receipt_id: r.id, _confirmed: true, _reason: "" });
     setBusy(false);
-    if (a.error || b.error) return toast.error("تعذر تأكيد الدفع");
+    if (error) return toast.error("تعذر تأكيد الدفع؛ لم يتم تغيير الطلب أو الإيصال");
     toast.success("تم تأكيد الدفع");
     qc.invalidateQueries({ queryKey: ["admin"] });
   }
@@ -89,11 +102,9 @@ function Rows({ rows }: { rows: Row[] }) {
     if (!rejecting) return;
     if (reason.trim().length < 3) return toast.error("يرجى كتابة سبب الرفض");
     setBusy(true);
-    const a = await supabase.from("payment_receipts").update({ status: "rejected", rejection_reason: reason.trim(), reviewed_at: new Date().toISOString() }).eq("id", rejecting.id);
-    if (a.error) { setBusy(false); return toast.error("تعذر رفض الإيصال"); }
-    const b = await supabase.from("orders").update({ payment_status: "rejected", status: "awaiting_payment", rejection_reason: reason.trim() }).eq("id", rejecting.order_id);
+    const { error } = await supabase.rpc("review_receipt_atomic", { _receipt_id: rejecting.id, _confirmed: false, _reason: reason.trim() });
     setBusy(false);
-    if (a.error || b.error) return toast.error("تعذر رفض الإيصال");
+    if (error) return toast.error("تعذر رفض الإيصال؛ لم يتم تغيير الطلب أو الإيصال");
     toast.success("تم رفض الإيصال");
     setRejecting(null);
     setReason("");
@@ -124,7 +135,7 @@ function Rows({ rows }: { rows: Row[] }) {
             </div>
             <div className="flex flex-wrap gap-2">
               <Button size="sm" variant="outline" onClick={() => view(r)}><Eye /> عرض الإيصال</Button>
-              {r.status === "pending_review" && (
+              {canReview && r.status === "pending_review" && (
                 <>
                   <Button size="sm" disabled={busy} onClick={() => confirm(r)}><Check /> تأكيد الدفع</Button>
                   <Button size="sm" variant="destructive" disabled={busy} onClick={() => setRejecting(r)}><X /> رفض الإيصال</Button>

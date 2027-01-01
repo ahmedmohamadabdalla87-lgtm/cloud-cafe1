@@ -11,15 +11,15 @@ import { Switch } from "@/components/ui/switch";
 import { AdminCard, F } from "./shared";
 import { ConfirmDelete } from "./ConfirmDelete";
 import { BranchPicker, useAdminBranch } from "./BranchPicker";
+import { tableSiteLink } from "@/lib/public-site";
 
 type T = { id: string; number: string; label: string | null; is_active: boolean };
 
-const linkFor = (n: string, branchCode?: string) =>
-  `${window.location.origin}/menu?table=${encodeURIComponent(n)}${branchCode ? `&branch=${encodeURIComponent(branchCode)}` : ""}`;
+const linkFor = tableSiteLink;
 
 const QR_SIZE = 640;
 
-function QR({ t, branchCode }: { t: T; branchCode?: string }) {
+function QR({ t, branchCode }: { t: T; branchCode?: string | undefined }) {
   const [src, setSrc] = useState("");
   const url = linkFor(t.number, branchCode);
 

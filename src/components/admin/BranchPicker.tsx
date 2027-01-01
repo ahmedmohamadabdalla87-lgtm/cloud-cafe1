@@ -32,9 +32,11 @@ export function useAdminBranch(selected: string, onChange: (id: string) => void)
 export function BranchPicker({
   value,
   onChange,
+  includeLegacy = false,
 }: {
   value: string;
   onChange: (id: string) => void;
+  includeLegacy?: boolean;
 }) {
   const { branches, isOwner } = useAdminBranch(value, onChange);
   const current = branches.find((b) => b.id === value);
@@ -54,10 +56,11 @@ export function BranchPicker({
       <Building2 className="h-4 w-4 text-sky shrink-0" />
       <span className="text-xs font-semibold text-muted-foreground">عرض وإدارة فرع:</span>
       <Select value={value} onValueChange={onChange}>
-        <SelectTrigger className="w-60 max-w-full bg-card">
+        <SelectTrigger aria-label="عرض وإدارة فرع" className="w-60 max-w-full bg-card">
           <SelectValue placeholder="اختر الفرع" />
         </SelectTrigger>
         <SelectContent>
+          {includeLegacy && <SelectItem value="legacy">طلبات قديمة (بلا فرع)</SelectItem>}
           {branches.map((b) => (
             <SelectItem key={b.id} value={b.id}>
               {b.name} ({b.code})

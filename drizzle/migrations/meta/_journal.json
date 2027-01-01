@@ -64,6 +64,13 @@
       "when": 1797055725002,
       "tag": "0008_secure_staff_invitation_and_admin_bootstrap",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798795182759,
+      "tag": "0009_branch_reports_and_payment_permissions",
+      "breakpoints": true
     }
   ]
 }

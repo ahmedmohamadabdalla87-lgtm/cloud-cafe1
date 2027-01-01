@@ -1,3 +1,6 @@
+import { toast } from "sonner";
+import { BranchPicker } from "./BranchPicker";
+import { fetchBranchReport } from "@/lib/branch-report";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Download, Loader2, TrendingUp, AlertCircle, ShoppingBag, DollarSign, Percent } from "lucide-react";
@@ -9,101 +12,61 @@ import { Button } from "@/components/ui/button";
 type DateRange = "today" | "week" | "month" | "all";
 
 export function AdminAnalytics() {
+  const [branchId, setBranchId] = useState("");
+  const [exporting, setExporting] = useState(false);
   const [range, setRange] = useState<DateRange>("week");
   const { data: settings = DEFAULT_SETTINGS } = useQuery(settingsQuery);
 
-  const { data, isLoading } = useQuery({
-    queryKey: ["admin", "analytics", range],
-    queryFn: async () => {
-      let since = new Date();
-      if (range === "today") {
-        since.setHours(0, 0, 0, 0);
-      } else if (range === "week") {
-        since.setDate(since.getDate() - 7);
-      } else if (range === "month") {
-        since.setDate(since.getDate() - 30);
-      } else {
-        since = new Date(0);
-      }
-
-      const [ordersRes, itemsRes] = await Promise.all([
-        supabase
-          .from("orders")
-          .select("id, order_number, total, subtotal, discount, status, payment_status, created_at")
-          .gte("created_at", since.toISOString())
-          .order("created_at", { ascending: false }),
-        supabase
-          .from("order_items")
-          .select("product_name, quantity, unit_price, order_id"),
-      ]);
-
-      const allOrders = ordersRes.data ?? [];
-      const allItems = itemsRes.data ?? [];
-
-      const completedOrders = allOrders.filter(
-        (o) => o.status !== "cancelled" && (o.payment_status === "confirmed" || o.status === "completed")
-      );
-      const cancelledOrders = allOrders.filter((o) => o.status === "cancelled");
-
-      const grossSales = completedOrders.reduce((sum, o) => sum + Number(o.subtotal || o.total), 0);
-      const totalDiscounts = completedOrders.reduce((sum, o) => sum + Number(o.discount || 0), 0);
-      const netSales = completedOrders.reduce((sum, o) => sum + Number(o.total), 0);
-      const avgOrderValue = completedOrders.length ? netSales / completedOrders.length : 0;
-
-      // المنتجات الأكثر مبيعاً
-      const completedOrderIds = new Set(completedOrders.map((o) => o.id));
-      const validItems = allItems.filter((it) => completedOrderIds.has(it.order_id));
-
-      const productSalesMap: Record<string, { qty: number; revenue: number }> = {};
-      for (const item of validItems) {
-        const name = item.product_name;
-        if (!productSalesMap[name]) productSalesMap[name] = { qty: 0, revenue: 0 };
-        productSalesMap[name].qty += Number(item.quantity);
-        productSalesMap[name].revenue += Number(item.unit_price) * Number(item.quantity);
-      }
-
-      const bestSellers = Object.entries(productSalesMap)
-        .map(([name, stats]) => ({ name, ...stats }))
-        .sort((a, b) => b.revenue - a.revenue)
-        .slice(0, 8);
-
-      return {
-        totalOrdersCount: allOrders.length,
-        completedCount: completedOrders.length,
-        cancelledCount: cancelledOrders.length,
-        grossSales,
-        totalDiscounts,
-        netSales,
-        avgOrderValue,
-        bestSellers,
-        orders: completedOrders,
-      };
-    },
+  function rangeStart() {
+    const since = new Date();
+    if (range === "today") since.setHours(0, 0, 0, 0);
+    else if (range === "week") since.setDate(since.getDate() - 7);
+    else if (range === "month") since.setDate(since.getDate() - 30);
+    else since.setTime(0);
+    return since.toISOString();
+  }
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ["admin", "analytics", branchId, range],
+    enabled: Boolean(branchId),
+    queryFn: () => fetchBranchReport(branchId, rangeStart()),
   });
 
-  function exportCSV() {
-    if (!data?.orders.length) return;
-    const headers = ["رقم الطلب", "المجموع الفرعي", "الخصم", "الصافي الإجمالي", "التاريخ والوقت"];
-    const rows = data.orders.map((o) => [
-      o.order_number,
-      o.subtotal || o.total,
-      o.discount || 0,
-      o.total,
-      new Date(o.created_at).toLocaleString("ar-SA"),
-    ]);
-
-    const csvContent = "data:text/csv;charset=utf-8,\uFEFF" + [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `sales-report-${range}-${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+  async function exportCSV() {
+    if (!branchId || exporting) return;
+    setExporting(true);
+    try {
+      const rows: string[] = [];
+      const since = rangeStart();
+      let offset = 0;
+      while (true) {
+        let q = supabase.from("orders")
+          .select("id,order_number,total,subtotal,discount,created_at")
+          .gte("created_at", since).neq("status", "cancelled")
+          .or("payment_status.eq.confirmed,status.eq.completed")
+          .order("created_at", { ascending: false }).order("id", { ascending: false })
+          .range(offset, offset + 199);
+        q = branchId === "legacy" ? q.is("branch_id", null) : q.eq("branch_id", branchId);
+        const { data: page, error } = await q;
+        if (error) throw error;
+        if (!page?.length) break;
+        for (const o of page) rows.push([o.order_number, o.subtotal || o.total, o.discount || 0, o.total, new Date(o.created_at).toLocaleString("ar-SA")].map(v => `"${String(v).replaceAll('"', '""')}"`).join(","));
+        offset += page.length;
+      }
+      const csv = "\uFEFFرقم الطلب,المجموع الفرعي,الخصم,الصافي الإجمالي,التاريخ والوقت\n" + rows.join("\n");
+      const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `sales-report-${branchId}-${range}-${new Date().toISOString().slice(0,10)}.csv`;
+      document.body.appendChild(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    } catch { toast.error("تعذر تصدير التقرير؛ لم يتم تنزيل تقرير ناقص"); }
+    finally { setExporting(false); }
   }
 
   return (
     <div className="space-y-6">
+      <BranchPicker value={branchId} onChange={setBranchId} includeLegacy />
+      {isError && <p className="text-destructive">تعذر تحميل تقرير الفرع</p>}
       <div className="flex flex-wrap items-center justify-between gap-4">
         {/* فلاتر الفترة الزمنية */}
         <div className="flex rounded-full border border-border bg-card p-1 text-xs">
@@ -127,7 +90,7 @@ export function AdminAnalytics() {
           ))}
         </div>
 
-        <Button onClick={exportCSV} variant="outline" size="sm" disabled={!data?.orders.length}>
+        <Button onClick={exportCSV} variant="outline" size="sm" disabled={!data?.completedCount || exporting}>
           <Download className="ml-2 h-4 w-4" /> تصدير تقرير المبيعات (CSV)
         </Button>
       </div>

@@ -10,11 +10,12 @@ import { Switch } from "@/components/ui/switch";
 import type { BankAccount } from "@/lib/site";
 import { AdminCard, F } from "./shared";
 import { ConfirmDelete } from "./ConfirmDelete";
-import { BranchPicker } from "./BranchPicker";
+import { BranchPicker, useAdminBranch } from "./BranchPicker";
 
 export function AdminBanks() {
   const qc = useQueryClient();
   const [branchId, setBranchId] = useState("");
+  const { isOwner } = useAdminBranch(branchId, setBranchId);
   const { data = [], isLoading } = useQuery({
     queryKey: ["admin", "banks", branchId],
     enabled: Boolean(branchId),
@@ -46,8 +47,9 @@ export function AdminBanks() {
   }
 
   return (
-    <AdminCard title="الحسابات البنكية وطرق الدفع" action={<Button onClick={add} disabled={!branchId}><Plus /> إضافة حساب</Button>}>
+    <AdminCard title="الحسابات البنكية وطرق الدفع" action={isOwner && <Button onClick={add} disabled={!branchId}><Plus /> إضافة حساب</Button>}>
       <BranchPicker value={branchId} onChange={setBranchId} />
+      {!isOwner && <p className="mb-4 text-sm text-muted-foreground">تعديل الحسابات البنكية متاح للمالك فقط.</p>}
       <p className="mb-4 text-sm text-muted-foreground">يظهر لعملاء هذا الفرع فقط الحسابات المفعّلة. الحساب الجديد يبدأ غير مفعّل حتى تكمل بياناته.</p>
       {isLoading ? (
         <Loader2 className="mx-auto animate-spin text-sky" />
@@ -55,14 +57,14 @@ export function AdminBanks() {
         <p className="py-8 text-center text-muted-foreground">لم تتم إضافة أي حساب لهذا الفرع بعد.</p>
       ) : (
         <div className="grid gap-4 xl:grid-cols-2">
-          {data.map((b) => <BankForm key={b.id} bank={b} onChange={refresh} />)}
+          {data.map((b) => <BankForm key={b.id} bank={b} onChange={refresh} canEdit={isOwner} />)}
         </div>
       )}
     </AdminCard>
   );
 }
 
-function BankForm({ bank, onChange }: { bank: BankAccount; onChange: () => void }) {
+function BankForm({ bank, onChange, canEdit }: { bank: BankAccount; onChange: () => void; canEdit: boolean }) {
   const [b, setB] = useState(bank);
   const [busy, setBusy] = useState(false);
   async function save() {
@@ -88,7 +90,7 @@ function BankForm({ bank, onChange }: { bank: BankAccount; onChange: () => void 
     onChange();
   }
   return (
-    <div className="grid gap-3 rounded-2xl border border-border p-4">
+    <fieldset disabled={!canEdit} className="grid gap-3 rounded-2xl border border-border p-4">
       <div className="grid gap-3 sm:grid-cols-2">
         <F label="اسم البنك / طريقة الدفع"><Input value={b.bank_name} onChange={(e) => setB({ ...b, bank_name: e.target.value })} /></F>
         <F label="اسم صاحب الحساب"><Input value={b.account_name} onChange={(e) => setB({ ...b, account_name: e.target.value })} /></F>
@@ -103,6 +105,6 @@ function BankForm({ bank, onChange }: { bank: BankAccount; onChange: () => void 
           <Button size="sm" onClick={save} disabled={busy}><Save /> حفظ</Button>
         </div>
       </div>
-    </div>
+    </fieldset>
   );
 }

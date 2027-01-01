@@ -68,6 +68,13 @@ export const addStaff = createServerFn({ method: "POST" })
     const selfError = staffTargetError("edit", context.userId, userId, true, false);
     if (selfError) return { ok: false as const, error: selfError };
 
+    if (!scope.isOwner) {
+      const { data: existing, error: existingError } = await supabaseAdmin.from("staff").select("branch_id,role").eq("user_id", userId).maybeSingle();
+      const { data: ownerTarget, error: ownerError } = await supabaseAdmin.from("user_roles").select("id").eq("user_id", userId).eq("role", "admin");
+      if (existingError || ownerError) return { ok: false as const, error: "تعذر التحقق من الموظف" };
+      if (ownerTarget?.length || (existing && (existing.branch_id !== scope.branchId || existing.role === "branch_manager"))) return { ok: false as const, error: "لا يمكنك تعديل مدير أو نقل موظف من فرع آخر" };
+    }
+
     const { error } = await supabaseAdmin.from("staff").upsert({
       user_id: userId,
       email: data.email,
@@ -133,7 +140,7 @@ export const updateStaff = createServerFn({ method: "POST" })
       }
     }
 
-    const patch: Record<string, unknown> = {
+    const patch: { is_active: boolean; role: string; branch_id?: string | null; job_title?: string | null } = {
       is_active: data.is_active,
       role: data.role,
     };
@@ -147,7 +154,7 @@ export const updateStaff = createServerFn({ method: "POST" })
     const { error } = await supabaseAdmin.from("staff").update(patch).eq("user_id", data.user_id);
     if (error) return { ok: false as const, error: "تعذر الحفظ" };
 
-    const nextBranchId = (patch.branch_id as string | null | undefined) ?? target.branch_id;
+    const nextBranchId = patch.branch_id !== undefined ? patch.branch_id : target.branch_id;
     const lostManagerStatus = !data.is_active || data.role !== "branch_manager";
     if (lostManagerStatus || nextBranchId !== target.branch_id) {
       await supabaseAdmin
@@ -171,7 +178,7 @@ export const updateStaff = createServerFn({ method: "POST" })
       action: data.is_active ? "تعديل صلاحيات موظف" : "إيقاف موظف",
       entity: "staff",
       entity_id: data.user_id,
-      details: { role: data.role, branch_id: patch.branch_id ?? target.branch_id, permissions: data.permissions, active: data.is_active },
+      details: { role: data.role, branch_id: nextBranchId, permissions: data.permissions, active: data.is_active },
     });
     return { ok: true as const };
   });

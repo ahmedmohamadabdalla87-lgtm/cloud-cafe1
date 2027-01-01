@@ -111,7 +111,7 @@ function Track() {
   }
 
   async function handleSendReview() {
-    if (!o) return;
+    if (!o || !o.branch_id) return toast.error("هذا طلب قديم بلا فرع؛ لا يمكن ربط تقييمه بفرع تلقائياً");
     if (reviewed) {
       toast.info("تم إرسال تقييمك لهذا الطلب مسبقاً، شكراً لك!");
       return;
@@ -121,6 +121,7 @@ function Track() {
     try {
       const authorName = o.customer_name ? `${o.customer_name} (طلب #${o.order_number})` : `عميل كلاود (طلب #${o.order_number})`;
       const { error } = await supabase.from("reviews").insert({
+        branch_id: o.branch_id,
         author: authorName,
         rating,
         body: reviewBody.trim() || "تجربة ممتازة وخدمة رائعة",

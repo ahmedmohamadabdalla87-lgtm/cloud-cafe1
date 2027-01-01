@@ -979,6 +979,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      admin_branch_report: {
+        Args: { _branch_id: string; _since: string }
+        Returns: Json
+      }
       admin_exists: { Args: Record<PropertyKey, never>; Returns: boolean }
       assign_branch_manager_atomic: {
         Args: {
@@ -1020,6 +1024,10 @@ export type Database = {
       }
       is_owner: { Args: { _uid: string }; Returns: boolean }
       is_staff: { Args: { _uid: string }; Returns: boolean }
+      review_receipt_atomic: {
+        Args: { _confirmed: boolean; _reason?: string; _receipt_id: string }
+        Returns: undefined
+      }
     }
     Enums: {
       app_role: "admin" | "user"

@@ -2,6 +2,11 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
+const rpcResultSchema = z.object({
+  ok: z.boolean(), error: z.string().optional(),
+  categories: z.number().optional(), products: z.number().optional(), options: z.number().optional(),
+});
+
 async function getAccess(ctx: { supabase: any; userId: string }) {
   const { data: owner } = await ctx.supabase.rpc("is_owner", { _uid: ctx.userId });
   if (owner) return { isOwner: true, branchId: null as string | null, isBranchManager: false };
@@ -162,8 +167,9 @@ export const copyMenuFromMain = createServerFn({ method: "POST" })
       _target_branch_id: data.branch_id,
     });
     if (error) return { ok: false as const, error: error.message || "تعذر نسخ المنيو" };
-    if (!res?.ok) return { ok: false as const, error: res?.error || "تعذر نسخ المنيو" };
-    return { ok: true as const, result: res };
+    const result = rpcResultSchema.parse(res);
+    if (!result.ok) return { ok: false as const, error: result.error || "تعذر نسخ المنيو" };
+    return { ok: true as const, result };
   });
 
 export const updateBranch = createServerFn({ method: "POST" })
@@ -224,7 +230,8 @@ export const toggleBranchOrders = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => z.object({ id: z.string().uuid(), orders_enabled: z.boolean() }).parse(d))
   .handler(async ({ data, context }) => {
     const access = await getAccess(context);
-    if (!access.isOwner && access.branchId !== data.id) {
+    const { data: canSettings } = await context.supabase.rpc("has_permission", { _uid: context.userId, _perm: "settings" });
+    if (!access.isOwner && (access.branchId !== data.id || !canSettings)) {
       return { ok: false as const, error: "غير مصرح بتغيير حالة طلبات هذا الفرع" };
     }
 
@@ -291,13 +298,14 @@ export const assignBranchManager = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: res, error } = await supabaseAdmin.rpc("assign_branch_manager_atomic", {
       _branch_id: data.branch_id,
-      _manager_user_id: data.manager_user_id,
+      _manager_user_id: data.manager_user_id!,
       _actor_id: context.userId,
       _actor_email: (context.claims as any)?.email ?? null,
     });
 
     if (error) return { ok: false as const, error: error.message || "تعذر تحديث مدير الفرع" };
-    if (!res?.ok) return { ok: false as const, error: res?.error || "تعذر تحديث مدير الفرع" };
+    const result = rpcResultSchema.parse(res);
+    if (!result.ok) return { ok: false as const, error: result.error || "تعذر تحديث مدير الفرع" };
 
     return { ok: true as const };
   });
@@ -348,7 +356,8 @@ export const deleteBranch = createServerFn({ method: "POST" })
     });
 
     if (error) return { ok: false as const, error: error.message || "تعذر حذف الفرع" };
-    if (!res?.ok) return { ok: false as const, error: res?.error || "تعذر حذف الفرع" };
+    const result = rpcResultSchema.parse(res);
+    if (!result.ok) return { ok: false as const, error: result.error || "تعذر حذف الفرع" };
 
     return { ok: true as const };
   });

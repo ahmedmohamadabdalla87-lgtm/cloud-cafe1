@@ -4,6 +4,7 @@ import { Copy, Download, Loader2, Printer, QrCode, X } from "lucide-react";
 import { toast } from "sonner";
 import logoAsset from "@/assets/cloud-logo.png";
 import { Button } from "@/components/ui/button";
+import { branchSiteLink } from "@/lib/public-site";
 
 export interface BranchQRTarget {
   id: string;
@@ -18,8 +19,7 @@ type QRDestination = "menu" | "home";
 const QR_SIZE = 640;
 
 function branchLinkFor(code: string, target: QRDestination) {
-  const path = target === "menu" ? "/menu" : "/";
-  return `${window.location.origin}${path}?branch=${encodeURIComponent(code)}`;
+  return branchSiteLink(code, target);
 }
 
 function escapeHtml(text: string) {
