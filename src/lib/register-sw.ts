@@ -33,7 +33,30 @@ export function registerAppSW() {
     void unregisterAppSW();
     return;
   }
-  const go = () => navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});
+
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  let refreshing = false;
+
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!hadController || refreshing) return;
+    refreshing = true;
+    window.location.reload();
+  });
+
+  const go = () => {
+    navigator.serviceWorker
+      .register("/sw.js", { scope: "/" })
+      .then((reg) => {
+        void reg.update();
+        document.addEventListener("visibilitychange", () => {
+          if (document.visibilityState === "visible") {
+            void reg.update();
+          }
+        });
+      })
+      .catch(() => {});
+  };
+
   if (document.readyState === "complete") go();
   else window.addEventListener("load", go, { once: true });
 }
