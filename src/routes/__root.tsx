@@ -113,7 +113,13 @@ function RootShell({ children }: { children: ReactNode }) {
   return (
     <html lang="ar" dir="rtl">
       <head>
-        <HeadContent />
+        <HeadContent />   
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var p=location.pathname;if(p.indexOf('/admin')===0||p==='/reset-password')return;var raw=localStorage.getItem('cloud-branch-theme-vars');if(!raw)return;var v=JSON.parse(raw);var allow=['--sky','--sky-soft','--deep','--primary','--coffee','--coffee-soft','--background','--muted','--secondary','--accent','--border','--ring','--gradient-sky','--gradient-deep'];for(var i=0;i<allow.length;i++){var k=allow[i];if(typeof v[k]==='string')document.documentElement.style.setProperty(k,v[k]);}}catch(e){}})();`,
+          }}
+        />
+
       </head>
       <body>
         {children}
