@@ -25,15 +25,28 @@ export const Route = createFileRoute("/")({
 });
 
 function Index() {
-  const { branch, branchId } = useBranch();
+  const { branch, branchId, display } = useBranch();
   const { data: baseSettings = DEFAULT_SETTINGS } = useQuery(settingsQuery);
   const { data: branchSettings } = useQuery(branchSettingsQuery(branchId));
   const s = mergeBranchSettings(baseSettings, branchSettings, branch);
   const { data: products = [] } = useQuery(branchProductsQuery(branchId));
   const popular = products.filter((p) => p.is_popular);
-  const coverImg = branch?.hero_image_url || heroImg;
-  const displayName = branch && !branch.is_main ? branch.name : s.name_ar;
-  const displayAddress = branch?.address || s.address;
+
+  // النسخة المحفوظة للفرع تُستعمل أولًا حتى لا تقفز النصوص والتقييم بعد فتح الصفحة
+  const view = display ?? {
+    name: s.name_ar,
+    hero_title: s.hero_title,
+    hero_description: s.hero_description,
+    address: s.address,
+    rating: Number(s.rating),
+    reviews_count: Number(s.reviews_count),
+    currency: s.currency,
+    hero_image_url: branch?.hero_image_url ?? null,
+  };
+
+  const coverImg = view.hero_image_url || heroImg;
+  const displayName = view.name;
+  const displayAddress = view.address || s.address;
 
   return (
     <>
@@ -52,8 +65,8 @@ function Index() {
           <div className="max-w-xl">
             <p className="font-latin text-2xl text-deep md:text-3xl">{s.name}</p>
             <p className="mb-6 text-sm font-semibold text-coffee">{displayName}</p>
-            <h1 className="text-5xl leading-tight font-bold text-deep md:text-7xl">{s.hero_title}</h1>
-            <p className="mt-6 text-lg leading-relaxed text-foreground/80">{s.hero_description}</p>
+            <h1 className="text-5xl leading-tight font-bold text-deep md:text-7xl">{view.hero_title}</h1>
+            <p className="mt-6 text-lg leading-relaxed text-foreground/80">{view.hero_description}</p>
             <div className="mt-9 flex flex-wrap gap-3">
               <Button asChild size="lg">
                 <Link to="/menu">استكشف القائمة</Link>
@@ -67,8 +80,8 @@ function Index() {
             </div>
             <div className="mt-10 inline-flex items-center gap-3 rounded-full bg-card/80 px-4 py-2 text-sm shadow-soft backdrop-blur">
               <Star className="h-4 w-4 fill-warning text-warning" />
-              <span className="font-bold">{Number(s.rating).toFixed(1)}</span>
-              <span className="text-muted-foreground">من 5 · {s.reviews_count} تقييم على Google</span>
+              <span className="font-bold">{Number(view.rating).toFixed(1)}</span>
+              <span className="text-muted-foreground">من 5 · {view.reviews_count} تقييم على Google</span>
             </div>
           </div>
         </div>
@@ -100,7 +113,7 @@ function Index() {
             <Link to="/menu" className="mb-8 text-sm font-semibold text-deep hover:underline">عرض الكل</Link>
           </div>
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {popular.map((p) => <ProductCard key={p.id} product={p} currency={s.currency} />)}
+            {popular.map((p) => <ProductCard key={p.id} product={p} currency={view.currency} />)}
           </div>
         </section>
       )}

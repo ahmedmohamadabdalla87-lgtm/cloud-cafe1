@@ -21,6 +21,7 @@ import { FavoritesProvider } from "@/lib/favorites";
 import { SiteHeader } from "@/components/site/SiteHeader";
 import { SiteFooter } from "@/components/site/SiteFooter";
 import { BranchThemeSync, BranchWelcomeModal } from "@/components/site/BranchWelcomeModal";
+import { BranchDisplaySync } from "@/components/site/BranchDisplaySync";
 import { Toaster } from "@/components/ui/sonner";
 import { OfflineBanner } from "@/components/OfflineBanner";
 import { InstallPrompt } from "@/components/InstallPrompt";
@@ -82,6 +83,24 @@ const jsonLd = {
   aggregateRating: { "@type": "AggregateRating", ratingValue: 3.6, reviewCount: 14 },
 };
 
+// يُطبَّق هذا السكربت قبل رسم الصفحة، فيعيد ألوان آخر فرع اختاره الزبون
+// من الذاكرة المحلية إلى وسم <style> في الرأس.
+const BRANCH_THEME_BOOTSTRAP = `(function(){try{
+var p=location.pathname;
+if(p.indexOf('/admin')===0||p==='/reset-password')return;
+var raw=localStorage.getItem('cloud-branch-theme-vars');
+if(!raw)return;
+var v=JSON.parse(raw);
+var allow=['--sky','--sky-soft','--deep','--primary','--coffee','--coffee-soft','--background','--muted','--secondary','--accent','--border','--ring','--gradient-sky','--gradient-deep'];
+var css='';
+for(var i=0;i<allow.length;i++){var k=allow[i];if(typeof v[k]==='string')css+=k+':'+v[k]+';';}
+if(!css)return;
+var s=document.createElement('style');
+s.id='cloud-branch-theme';
+s.textContent=':root{'+css+'}';
+document.head.appendChild(s);
+}catch(e){}})();`;
+
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   head: () => ({
     meta: [
@@ -113,13 +132,8 @@ function RootShell({ children }: { children: ReactNode }) {
   return (
     <html lang="ar" dir="rtl">
       <head>
-        <HeadContent />   
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `(function(){try{var p=location.pathname;if(p.indexOf('/admin')===0||p==='/reset-password')return;var raw=localStorage.getItem('cloud-branch-theme-vars');if(!raw)return;var v=JSON.parse(raw);var allow=['--sky','--sky-soft','--deep','--primary','--coffee','--coffee-soft','--background','--muted','--secondary','--accent','--border','--ring','--gradient-sky','--gradient-deep'];for(var i=0;i<allow.length;i++){var k=allow[i];if(typeof v[k]==='string')document.documentElement.style.setProperty(k,v[k]);}}catch(e){}})();`,
-          }}
-        />
-
+        <HeadContent />
+        <script dangerouslySetInnerHTML={{ __html: BRANCH_THEME_BOOTSTRAP }} />
       </head>
       <body>
         {children}
@@ -167,6 +181,7 @@ function MainLayout() {
   return (
     <div className="flex min-h-screen flex-col">
       <BranchThemeSync active={true} />
+      <BranchDisplaySync />
       <BranchWelcomeModal />
       <SiteHeader />
       <main className="flex-1">

@@ -8,18 +8,23 @@ import { Logo } from "./Logo";
 import { NAV } from "./SiteHeader";
 
 export function SiteFooter() {
-  const { branch, branchId } = useBranch();
+  const { branch, branchId, display } = useBranch();
   const { data: baseSettings = DEFAULT_SETTINGS } = useQuery(settingsQuery);
   const { data: branchSettings } = useQuery(branchSettingsQuery(branchId));
   const { t } = useLanguage();
   const s = mergeBranchSettings(baseSettings, branchSettings, branch);
+
+  const description = display?.hero_description ?? s.hero_description;
+  const plusCode = display?.plus_code ?? s.plus_code;
+  const address = display?.address ?? s.address;
+  const phone = display?.phone ?? s.phone;
 
   return (
     <footer className="mt-24 bg-gradient-deep text-deep-foreground">
       <div className="container-site grid gap-10 py-14 md:grid-cols-3">
         <div className="space-y-4">
           <Logo inverted />
-          <p className="max-w-xs text-sm text-deep-foreground/70">{s.hero_description}</p>
+          <p className="max-w-xs text-sm text-deep-foreground/70">{description}</p>
         </div>
         <nav className="grid grid-cols-2 gap-2 text-sm" aria-label={t("روابط")}>
           {NAV.map((n) => (
@@ -32,12 +37,12 @@ export function SiteFooter() {
           <p className="flex items-start gap-2">
             <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-sky" />
             <span>
-              <span dir="ltr" className="font-latin">{s.plus_code}</span> — {s.address}
+              <span dir="ltr" className="font-latin">{plusCode}</span> — {address}
             </span>
           </p>
-          <a href={telLink(s.phone)} className="flex items-center gap-2 hover:text-deep-foreground">
+          <a href={telLink(phone)} className="flex items-center gap-2 hover:text-deep-foreground">
             <Phone className="h-4 w-4 text-sky" />
-            <span dir="ltr">{s.phone}</span>
+            <span dir="ltr">{phone}</span>
           </a>
         </address>
       </div>

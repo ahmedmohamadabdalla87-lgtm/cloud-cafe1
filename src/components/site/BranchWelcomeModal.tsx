@@ -1,6 +1,5 @@
-import { useEffect } from "react";
 import { MapPin, Clock, Check, X } from "lucide-react";
-import { useBranch } from "@/lib/branch";
+import { useBranch, buildThemeVars, THEME_VAR_NAMES, useIsoLayoutEffect } from "@/lib/branch";
 import { useCart } from "@/lib/cart";
 import { Logo } from "./Logo";
 import { cn } from "@/lib/utils";
@@ -11,101 +10,33 @@ const DEFAULT_COLORS = {
   accent: "#8A5A3B",
 };
 
+const STYLE_ID = "cloud-branch-theme";
+
+// نكتب ألوان الفرع في وسم <style> بدلًا من خصائص inline على <html>،
+// حتى لا يتعارض ذلك مع ما يرسمه الخادم عند فتح الصفحة.
+function applyThemeVars(vars: Record<string, string>) {
+  let el = document.getElementById(STYLE_ID) as HTMLStyleElement | null;
+  if (!el) {
+    el = document.createElement("style");
+    el.id = STYLE_ID;
+    document.head.appendChild(el);
+  }
+  const css = THEME_VAR_NAMES.filter((k) => typeof vars[k] === "string")
+    .map((k) => `${k}:${vars[k]}`)
+    .join(";");
+  el.textContent = css ? `:root{${css}}` : "";
+}
+
 export function BranchThemeSync({ active }: { active: boolean }) {
   const { branch } = useBranch();
 
-  useEffect(() => {
-    const root = document.documentElement;
-    const vars = [
-      "--sky",
-      "--sky-soft",
-      "--deep",
-      "--primary",
-      "--coffee",
-      "--coffee-soft",
-      "--background",
-      "--muted",
-      "--secondary",
-      "--accent",
-      "--border",
-      "--ring",
-      "--gradient-sky",
-      "--gradient-deep",
-    ];
-    const clear = () => vars.forEach((v) => root.style.removeProperty(v));
-
-       if (!active) {
-      clear();
+  useIsoLayoutEffect(() => {
+    if (!active) {
+      applyThemeVars({});
       return;
     }
     if (!branch) return;
-
-
-    const p = branch.theme_primary;
-    const d = branch.theme_deep;
-    const a = branch.theme_accent;
-    const bg = branch.theme_bg;
-
-    if (p) {
-      root.style.setProperty("--sky", p);
-      root.style.setProperty("--sky-soft", `color-mix(in srgb, ${p} 16%, white)`);
-      root.style.setProperty("--secondary", `color-mix(in srgb, ${p} 16%, white)`);
-      root.style.setProperty("--ring", p);
-    } else {
-      root.style.removeProperty("--sky");
-      root.style.removeProperty("--sky-soft");
-      root.style.removeProperty("--secondary");
-      root.style.removeProperty("--ring");
-    }
-
-    if (d) {
-      root.style.setProperty("--deep", d);
-      root.style.setProperty("--primary", d);
-      root.style.setProperty(
-        "--gradient-deep",
-        `linear-gradient(135deg, ${d} 0%, color-mix(in srgb, ${d} 78%, ${p || d}) 100%)`,
-      );
-    } else {
-      root.style.removeProperty("--deep");
-      root.style.removeProperty("--primary");
-      root.style.removeProperty("--gradient-deep");
-    }
-
-    if (a) {
-      root.style.setProperty("--coffee", a);
-      root.style.setProperty("--coffee-soft", `color-mix(in srgb, ${a} 14%, white)`);
-      root.style.setProperty("--accent", `color-mix(in srgb, ${a} 14%, white)`);
-    } else {
-      root.style.removeProperty("--coffee");
-      root.style.removeProperty("--coffee-soft");
-      root.style.removeProperty("--accent");
-    }
-
-    if (bg) {
-      root.style.setProperty("--background", bg);
-      root.style.setProperty("--muted", `color-mix(in srgb, ${bg} 92%, ${d || "#000000"})`);
-      root.style.setProperty("--border", `color-mix(in srgb, ${bg} 85%, ${d || "#000000"})`);
-      root.style.setProperty(
-        "--gradient-sky",
-        `linear-gradient(180deg, color-mix(in srgb, ${p || bg} 22%, ${bg}) 0%, ${bg} 100%)`,
-      );
-    } else if (p) {
-      const tintedBg = `color-mix(in srgb, ${p} 8%, white)`;
-      root.style.setProperty("--background", tintedBg);
-      root.style.setProperty("--muted", `color-mix(in srgb, ${p} 12%, white)`);
-      root.style.setProperty("--border", `color-mix(in srgb, ${p} 22%, white)`);
-      root.style.setProperty(
-        "--gradient-sky",
-        `linear-gradient(180deg, color-mix(in srgb, ${p} 24%, white) 0%, ${tintedBg} 100%)`,
-      );
-    } else {
-      root.style.removeProperty("--background");
-      root.style.removeProperty("--muted");
-      root.style.removeProperty("--border");
-      root.style.removeProperty("--gradient-sky");
-    }
-
-    return clear;
+    applyThemeVars(buildThemeVars(branch));
   }, [active, branch]);
 
   return null;

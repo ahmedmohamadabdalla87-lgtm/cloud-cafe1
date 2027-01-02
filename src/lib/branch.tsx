@@ -1,7 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import { listPublicBranches } from "./branches.functions";
+import { readBranchDisplay, type BranchDisplay } from "./branch-display";
 
 export type PublicBranch = {
   id: string;
@@ -28,13 +38,21 @@ type BranchCtx = {
   isLoading: boolean;
   needsChoice: boolean;
   dismissChoice: () => void;
+  display: BranchDisplay | null;
+  setDisplay: (d: BranchDisplay | null) => void;
 };
 
 const STORAGE_KEY = "cloud-selected-branch";
 const CACHE_KEY = "cloud-selected-branch-cache";
 const THEME_CACHE_KEY = "cloud-branch-theme-vars";
+const BRANCHES_CACHE_KEY = "cloud-branches-cache";
 
-function buildThemeVars(branch: PublicBranch): Record<string, string> {
+// في المتصفح فقط نطبّق ما هو محفوظ محلياً قبل رسم الصفحة (useLayoutEffect)،
+// أما على الخادم فنستخدم useEffect العادي حتى لا يختلف أول رسم عن HTML المُرسَل.
+const canUseDOM = typeof window !== "undefined";
+export const useIsoLayoutEffect = canUseDOM ? useLayoutEffect : useEffect;
+
+export function buildThemeVars(branch: PublicBranch): Record<string, string> {
   const vars: Record<string, string> = {};
   const p = branch.theme_primary;
   const d = branch.theme_deep;
@@ -72,6 +90,23 @@ function buildThemeVars(branch: PublicBranch): Record<string, string> {
   return vars;
 }
 
+export const THEME_VAR_NAMES = [
+  "--sky",
+  "--sky-soft",
+  "--deep",
+  "--primary",
+  "--coffee",
+  "--coffee-soft",
+  "--background",
+  "--muted",
+  "--secondary",
+  "--accent",
+  "--border",
+  "--ring",
+  "--gradient-sky",
+  "--gradient-deep",
+];
+
 function saveBranchCache(branch: PublicBranch | null) {
   try {
     if (!branch) {
@@ -95,6 +130,23 @@ function readBranchCache(): PublicBranch | null {
   }
 }
 
+function readBranchesCache(): PublicBranch[] {
+  try {
+    const raw = localStorage.getItem(BRANCHES_CACHE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? (parsed as PublicBranch[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveBranchesCache(list: PublicBranch[]) {
+  try {
+    localStorage.setItem(BRANCHES_CACHE_KEY, JSON.stringify(list));
+  } catch {}
+}
+
 const Context = createContext<BranchCtx>({
   branches: [],
   branch: null,
@@ -103,6 +155,8 @@ const Context = createContext<BranchCtx>({
   isLoading: true,
   needsChoice: false,
   dismissChoice: () => {},
+  display: null,
+  setDisplay: () => {},
 });
 
 export function BranchProvider({ children }: { children: ReactNode }) {
@@ -116,16 +170,30 @@ export function BranchProvider({ children }: { children: ReactNode }) {
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [cachedBranch, setCachedBranch] = useState<PublicBranch | null>(null);
+  const [cachedBranches, setCachedBranches] = useState<PublicBranch[]>([]);
+  const [display, setDisplayState] = useState<BranchDisplay | null>(null);
   const [needsChoice, setNeedsChoice] = useState(false);
 
-  // استعادة آخر فرع محفوظ فوراً قبل وصول رد الخادم
-  useEffect(() => {
+  // استعادة آخر فرع وألوانه ونصوصه قبل أول رسم، فلا تظهر القيم الافتراضية لحظةً
+  useIsoLayoutEffect(() => {
     const cached = readBranchCache();
     if (cached) {
       setCachedBranch(cached);
       setSelectedId((prev) => prev ?? cached.id);
+      setDisplayState(readBranchDisplay(cached.id));
     }
+    setCachedBranches(readBranchesCache());
   }, []);
+
+  const setDisplay = useCallback((next: BranchDisplay | null) => {
+    setDisplayState((prev) =>
+      prev && next && JSON.stringify(prev) === JSON.stringify(next) ? prev : next,
+    );
+  }, []);
+
+  useEffect(() => {
+    if (branches.length > 0) saveBranchesCache(branches);
+  }, [branches]);
 
   useEffect(() => {
     if (branches.length === 0) return;
@@ -138,6 +206,7 @@ export function BranchProvider({ children }: { children: ReactNode }) {
         localStorage.setItem(STORAGE_KEY, matched.id);
         saveBranchCache(matched);
         setCachedBranch(matched);
+        setDisplay(readBranchDisplay(matched.id));
         setNeedsChoice(false);
         return;
       }
@@ -149,6 +218,7 @@ export function BranchProvider({ children }: { children: ReactNode }) {
         setSelectedId(savedBranch.id);
         saveBranchCache(savedBranch);
         setCachedBranch(savedBranch);
+        setDisplay(readBranchDisplay(savedBranch.id));
         setNeedsChoice(false);
         return;
       }
@@ -158,29 +228,34 @@ export function BranchProvider({ children }: { children: ReactNode }) {
       setSelectedId(def.id);
       saveBranchCache(def);
       setCachedBranch(def);
+      setDisplay(readBranchDisplay(def.id));
     }
     if (branches.length > 1) {
       setNeedsChoice(true);
     }
-  }, [branches]);
+  }, [branches, setDisplay]);
+
+  const branchList = branches.length > 0 ? branches : cachedBranches;
 
   function setBranchId(id: string) {
-    const target = branches.find((b) => b.id === id);
+    const target = branchList.find((b) => b.id === id);
     if (!target) return;
     setSelectedId(id);
     localStorage.setItem(STORAGE_KEY, id);
     saveBranchCache(target);
     setCachedBranch(target);
+    setDisplay(readBranchDisplay(id));
     setNeedsChoice(false);
   }
 
   function dismissChoice() {
     if (selectedId) {
       localStorage.setItem(STORAGE_KEY, selectedId);
-      const target = branches.find((b) => b.id === selectedId);
+      const target = branchList.find((b) => b.id === selectedId);
       if (target) {
         saveBranchCache(target);
         setCachedBranch(target);
+        setDisplay(readBranchDisplay(target.id));
       }
     }
     setNeedsChoice(false);
@@ -188,24 +263,26 @@ export function BranchProvider({ children }: { children: ReactNode }) {
 
   const branch = useMemo(
     () =>
-      branches.find((b) => b.id === selectedId) ??
-      branches.find((b) => b.is_main) ??
-      branches[0] ??
+      branchList.find((b) => b.id === selectedId) ??
+      branchList.find((b) => b.is_main) ??
+      branchList[0] ??
       cachedBranch ??
       null,
-    [branches, selectedId, cachedBranch],
+    [branchList, selectedId, cachedBranch],
   );
 
   return (
     <Context.Provider
       value={{
-        branches,
+        branches: branchList,
         branch,
         branchId: branch?.id ?? null,
         setBranchId,
         isLoading: isLoading && !cachedBranch,
         needsChoice,
         dismissChoice,
+        display,
+        setDisplay,
       }}
     >
       {children}
